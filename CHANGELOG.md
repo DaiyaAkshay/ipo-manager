@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.21
+
+- Dhan login: click the visible "Show login with Mobile". Dhan's QR-first login page also has a zero-size copy of that button for its phone layout, earlier in the page. The app picked that hidden one and waited 30 s ("Neither mobile field nor mobile-switch button appeared"). Checked live: the mobile box now appears at once.
+- Angel One Save & Open: wait for the holdings list, then look for the Download icon button with each candidate checked on its own, visible only. In 0.3.20 the combined lookup could match the hidden tooltip text too, which counted as "not found", and it gave up after 2.5 s. The page snapshot in the log now lists up to 40 buttons with their icons.
+
 ## 0.3.20
 
 - Angel One **Save & Open**: click the holdings page's icon-only Download button (a `<button>` with `span.icon-download`, "Download" only in its tooltip). It saves "Your Holding Details" (xlsx). The app had looked for a button named "Download" and stopped with "download button not found".

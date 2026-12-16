@@ -230,15 +230,19 @@ async function dhanLogin(
   // ── Step 1: QR screen → switch to Mobile Number login ────────────────────
   // Wait for EITHER the QR-switch button OR the mobile field to appear,
   // whichever comes first. Some sessions skip the QR screen on cached state.
-  const mobileField  = page.locator(MOBILE_FIELD_SEL).first();
-  const mobileSwitch = page.locator(MOBILE_SWITCH_SEL).first();
-  const mobileSwitchText = page.getByText(/show\s+login\s+with\s+mobile/i).first();
+  // Visible matches only (checked live 2026-12-16): login.dhan.co renders a
+  // zero-size "Show login with Mobile" <button class="mob-qr-back"> for the
+  // phone layout BEFORE the visible <span> you click, so .first() picked the
+  // hidden one and waited 30 s for it. Same risk for the mobile field.
+  const mobileField  = page.locator(MOBILE_FIELD_SEL).filter({ visible: true }).first();
+  const mobileSwitch = page.locator(MOBILE_SWITCH_SEL).filter({ visible: true }).first();
+  const mobileSwitchText = page.getByText(/show\s+login\s+with\s+mobile/i).filter({ visible: true }).first();
 
   let mobileFieldReady = false;
   let alreadyIn = false;
   let resumeSession = false;
   const anyMobileButton = page.getByRole('button', { name: /mobile|phone/i })
-    .or(page.getByRole('link', { name: /mobile|phone/i })).first();
+    .or(page.getByRole('link', { name: /mobile|phone/i })).filter({ visible: true }).first();
   // Remembered device: login.dhan.co shows only "Proceed Ahead to Trade"
   // (seen 2026-10-10; logged as the "qr-screen" with 1 button, 0 inputs).
   const proceedAhead = page.getByRole('button', { name: /proceed\s+ahead/i }).first();

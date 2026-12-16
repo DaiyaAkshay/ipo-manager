@@ -525,8 +525,8 @@ async function dumpDiagnostics(page: Page, label: string): Promise<void> {
         const e = i as HTMLInputElement;
         return `<input type=${e.type} name="${e.name}" id="${e.id}" ml=${e.maxLength} ph="${trim(e.placeholder)}">`;
       });
-      const buttons = Array.from(document.querySelectorAll('button, [role="button"]')).filter(vis).slice(0, 12)
-        .map(b => `<btn ${(b as HTMLElement).className.slice(0, 25)}> ${trim((b as HTMLElement).innerText)}`);
+      const buttons = Array.from(document.querySelectorAll('button, [role="button"]')).filter(vis).slice(0, 40)
+        .map(b => `<btn ${(b as HTMLElement).className.slice(0, 25)}> ${trim((b as HTMLElement).innerText)}${(b as HTMLElement).querySelector('[class*="icon-"]') ? ' [icon:' + ((b as HTMLElement).querySelector('[class*="icon-"]') as HTMLElement).className.slice(0, 30) + ']' : ''}`);
       return {
         url: location.href,
         title: document.title,
@@ -873,21 +873,40 @@ export const angelAdapter: LoginAdapter = {
     }
 
     // Click Download / Excel
-    const downloadStartedAt = Date.now();
-    const downloadPromise = waitForAngelDownload(page, 15_000);
-
     // Portfolio → Equity has an icon-only Download button (a ghost <button>
     // wrapping <span class="icon-download">, "Download" only in a hover
     // tooltip), seen in Angel's app bundle 2026-12-16. It downloads
-    // "Your Holding Details - <client>.xlsx". Text-named buttons stay as fallbacks.
-    const downloadButton = page.locator('button:has(span.icon-download)').first()
-      .or(page.getByRole('button', { name: /download/i }).first())
-      .or(page.getByText(/^download$/i).first())
-      .or(page.locator('button[aria-label*="download" i], a[aria-label*="download" i]').first());
-    if (!(await downloadButton.isVisible({ timeout: 2_500 }).catch(() => false))) {
+    // "Your Holding Details - <client>.xlsx".
+    //
+    // 0.3.20 chained these with .or(): when the hidden tooltip text also
+    // matched, the locator hit 2 elements, isVisible() threw a strict-mode
+    // error, the catch turned it into "not found" — and it only waited 2.5 s,
+    // before the holdings list had rendered. Wait for the list, then try each
+    // candidate on its own, visible matches only.
+    await page.locator('#portfolio-search').waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});
+    const candidates = [
+      page.locator('button:has(span.icon-download)'),
+      page.getByRole('button', { name: /^download$/i }),
+      page.locator('button[aria-label*="download" i], a[aria-label*="download" i]'),
+      page.locator('button:has([class*="icon-download"])'),
+    ];
+    let downloadButton: Locator | null = null;
+    const findDeadline = Date.now() + 12_000;
+    while (!downloadButton && Date.now() < findDeadline) {
+      for (const c of candidates) {
+        const visible = c.filter({ visible: true }).first();
+        if (await visible.count().catch(() => 0)) { downloadButton = visible; break; }
+      }
+      if (!downloadButton) await page.waitForTimeout(500);
+    }
+    if (!downloadButton) {
+      const iconCount = await page.locator('[class*="icon-download"]').count().catch(() => 0);
+      console.warn(`[Angel One] Download button not found on ${safeUrl(page)} (icon-download elements: ${iconCount}).`);
       await dumpDiagnostics(page, 'portfolio-download-missing');
       throw new Error('Angel One download button not found');
     }
+    const downloadStartedAt = Date.now();
+    const downloadPromise = waitForAngelDownload(page, 15_000);
     await downloadButton.click().catch(() => {});
 
     let download: Download;
