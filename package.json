@@ -1,6 +1,6 @@
 {
   "name": "ipo-manager",
-  "version": "0.3.19",
+  "version": "0.3.20",
   "description": "Encrypted vault and login automation for managing family IPO applications",
   "main": "out/main/index.js",
   "author": "private",
