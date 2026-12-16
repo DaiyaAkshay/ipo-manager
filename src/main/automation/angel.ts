@@ -876,7 +876,12 @@ export const angelAdapter: LoginAdapter = {
     const downloadStartedAt = Date.now();
     const downloadPromise = waitForAngelDownload(page, 15_000);
 
-    const downloadButton = page.getByRole('button', { name: /download/i }).first()
+    // Portfolio → Equity has an icon-only Download button (a ghost <button>
+    // wrapping <span class="icon-download">, "Download" only in a hover
+    // tooltip), seen in Angel's app bundle 2026-12-16. It downloads
+    // "Your Holding Details - <client>.xlsx". Text-named buttons stay as fallbacks.
+    const downloadButton = page.locator('button:has(span.icon-download)').first()
+      .or(page.getByRole('button', { name: /download/i }).first())
       .or(page.getByText(/^download$/i).first())
       .or(page.locator('button[aria-label*="download" i], a[aria-label*="download" i]').first());
     if (!(await downloadButton.isVisible({ timeout: 2_500 }).catch(() => false))) {

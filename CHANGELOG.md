@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.20
+
+- Angel One **Save & Open**: click the holdings page's icon-only Download button (a `<button>` with `span.icon-download`, "Download" only in its tooltip). It saves "Your Holding Details" (xlsx). The app had looked for a button named "Download" and stopped with "download button not found".
+
 ## 0.3.19
 
 - Removed the **Chrome** button next to each bank (and its copy-details popup), added in 0.3.18. The owner does not need it.
