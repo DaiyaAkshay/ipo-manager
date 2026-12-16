@@ -200,3 +200,10 @@ Member form in both the code and the installed 0.3.17 bundle has both fields.
 This was checked in a renderer harness and by inspecting `app.asar`. It is
 not changed here; a screenshot is pending.
 
+## 2026-12-16 — Chrome hand-off removed (0.3.19)
+
+The owner asked to remove the Chrome button. `automation/manualChrome.ts`, the
+`bank:openInChrome` IPC and the copy-details popup are gone. AU's Cloudflare
+bot detection is unchanged: the automated window still logs in and fetches
+the balance. For anything after that, the owner uses their own Chrome. The
+app still does not try to evade the bank's detection.

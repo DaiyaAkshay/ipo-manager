@@ -43,7 +43,6 @@ src/renderer/    — React UI, no Node access
 | `automation/registry.ts` | Maps bank/broker codes (`AU`, `YES`, `ZERODHA`, …) to adapters + OTP presets |
 | `automation/auBank.ts` | Only fully implemented adapter; use as template for new ones |
 | `automation/stubs.ts` | All other banks/brokers — just open the login URL, user fills in manually |
-| `automation/manualChrome.ts` | Opens a bank in a plain (non-automated) Chrome with a per-member×bank `MANUAL-…` profile, for steps a bank blocks in the automated window |
 | `email/gmail.ts` | Gmail API OAuth (loopback + PKCE) OTP fetcher; throws `GmailAuthError` → callers fall back to manual OTP |
 | `backup/engine.ts` | Drive-folder snapshot sync: 30 s loop, dirty-hash + lineage, conflict → user choice (policy in `backup/syncPolicy.ts`) |
 | `backup/appSettings.ts` | Carries the Gmail setup between PCs as field-key-encrypted `settings/gmail-<ms>.enc` next to the snapshots (newest wins; decision logic pure + tested) |

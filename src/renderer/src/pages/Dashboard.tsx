@@ -644,8 +644,7 @@ type Modal =
   | { type: 'backup-settings' }
   | { type: 'restore-backup' }
   | { type: 'sync-conflict' }
-  | { type: 'member-card'; memberId: number; memberName: string }
-  | { type: 'manual-chrome'; memberName: string; bankCode: string; userId: string; password: string; customerId: string };
+  | { type: 'member-card'; memberId: number; memberName: string };
 
 interface SyncConflictInfo {
   detectedAt: string;
@@ -2399,26 +2398,6 @@ export default function Dashboard() {
   }
 
   // ── Member detail card (click name → copyable credentials) ─────────────────
-  /**
-   * Open the bank in a normal Chrome window (no automation) and show copy
-   * buttons for this account's login details. Used when a bank blocks the
-   * automated window after login (AU, Dec 2026: menus stopped responding).
-   */
-  async function openBankInChrome(member: Member, bank: { id: number; bank_code: string }) {
-    try {
-      const res: any = await window.api.bankChrome.open(member.id, bank.id);
-      if (!res?.ok) { showToast('error', `${bank.bank_code}: ${res?.error || 'Could not open Chrome'}`); return; }
-      const detail: any = await window.api.member.fullDetail(member.id);
-      const acct = (detail?.banks || []).find((b: any) => b.id === bank.id) || {};
-      setModal({
-        type: 'manual-chrome', memberName: member.full_name, bankCode: bank.bank_code,
-        userId: acct.user_id || '', password: acct.password || '', customerId: acct.customer_id || '',
-      });
-    } catch (e: any) {
-      showToast('error', `${bank.bank_code}: ${e?.message || String(e)}`);
-    }
-  }
-
   async function openMemberCard(memberId: number, memberName: string) {
     setMemberDetailLoading(true);
     setMemberDetail(null);
@@ -3074,13 +3053,6 @@ export default function Dashboard() {
                                 <span>{bank.bank_code}</span>
                               </>
                             )}
-                          </button>
-                          <button
-                            className="btn-row manual-chrome-btn"
-                            title={`Open ${bank.bank_code} in normal Chrome (not automated) and copy the login details from here`}
-                            onClick={() => void openBankInChrome(m, bank)}
-                          >
-                            Chrome
                           </button>
                         </td>
                         <td>
@@ -4982,39 +4954,6 @@ export default function Dashboard() {
                 </>
               );
             })()}
-
-            {/* Bank opened in a normal Chrome window → copy login details */}
-            {modal.type === 'manual-chrome' && (
-              <>
-                <div className="modal-head">{modal.bankCode} · {modal.memberName}</div>
-                <div className="modal-body">
-                  <p style={{ marginTop: 0, color: 'var(--text-1)', lineHeight: 1.5 }}>
-                    {modal.bankCode} is open in a normal Chrome window, without automation, so the bank's
-                    menus work as usual. Copy the details below into its login page. The password is
-                    cleared from the clipboard after 45 seconds.
-                  </p>
-                  <div style={{ display: 'grid', gap: 10 }}>
-                    {[
-                      { label: 'User ID', value: modal.userId },
-                      { label: 'Customer ID', value: modal.customerId },
-                      { label: 'Password', value: modal.password },
-                    ].filter(r => r.value).map(r => (
-                      <div key={r.label} className="copy-field">
-                        <span style={{ width: 110, color: 'var(--text-2)', fontSize: 12 }}>{r.label}</span>
-                        <span style={{ flex: 1, fontFamily: 'var(--mono)' }}>
-                          {r.label === 'Password' ? '•'.repeat(Math.min(r.value.length, 12)) : r.value}
-                        </span>
-                        <button className="btn-row copy-btn" type="button"
-                          onClick={() => void copyText(`${modal.bankCode} ${r.label}`, r.value)}>Copy</button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div className="modal-foot">
-                  <button className="btn btn-ghost" onClick={() => setModal({ type: 'none' })}>Close</button>
-                </div>
-              </>
-            )}
 
             {/* Member detail card (click member name → copyable creds) */}
             {modal.type === 'member-card' && (

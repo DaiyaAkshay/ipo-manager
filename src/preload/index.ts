@@ -54,10 +54,6 @@ const api = {
     cancelCurrent: () => ipcRenderer.invoke('automation:cancelCurrent'),
     clearBrowserSessions: () => ipcRenderer.invoke('automation:clearBrowserSessions')
   },
-  bankChrome: {
-    open: (memberId: number, bankId: number) =>
-      ipcRenderer.invoke('bank:openInChrome', { memberId, bankId }),
-  },
   login: {
     bank: (memberId: number, bankId: number, options?: { closeAfterFetch?: boolean }) =>
       ipcRenderer.invoke('login:bank', { memberId, bankId, closeAfterFetch: !!options?.closeAfterFetch }),

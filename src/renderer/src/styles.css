@@ -3294,8 +3294,6 @@ body {
 .spreadsheet .mono-cell { font-family: var(--mono); }
 .spreadsheet .muted-cell { color: var(--text-3); text-align: center; }
 
-/* Normal-Chrome hand-off button next to a bank's name */
-.manual-chrome-btn { margin-left: 6px; padding: 2px 8px; font-size: 11px; }
 
 /* Holdings & Funds dashboard */
 .family-bal-chip.holdings { border-color: var(--broker); }

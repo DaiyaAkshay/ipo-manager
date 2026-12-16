@@ -7,7 +7,6 @@ import { vaultInitialized, deriveMasterKey, passwordStrengthIssues } from './cry
 import { encryptField, decryptField, lastN, clearKeyCache as clearFieldKeyCache } from './crypto/field';
 import { beginAutomation, endAutomation, activeAutomations } from './activity';
 import { getBankAdapter, getBrokerAdapter, getOtpPreset } from './automation/registry';
-import { openBankInManualChrome } from './automation/manualChrome';
 import {
   waitForOtp,
   getGmailConnectionStatus,
@@ -930,14 +929,6 @@ export function registerIpcHandlers(ipc: IpcMain): void {
   ipc.handle('automation:cancelCurrent', async () => {
     const closedContexts = await closeAllBrowserSessions();
     return { ok: true, closedContexts };
-  });
-
-  // Normal (non-automated) Chrome for steps a bank blocks in the automated window.
-  ipc.handle('bank:openInChrome', async (_, payload: { memberId: number; bankId: number }) => {
-    const row = getDb().prepare('SELECT bank_code FROM bank_accounts WHERE id = ? AND member_id = ?')
-      .get(payload?.bankId, payload?.memberId) as { bank_code: string } | undefined;
-    if (!row) return { ok: false, error: 'Bank account not found' };
-    return openBankInManualChrome(row.bank_code, Number(payload.memberId));
   });
 
   ipc.handle('login:bank', async (_, payload: { memberId: number; bankId: number; closeAfterFetch?: boolean }) => {

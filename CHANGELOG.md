@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.19
+
+- Removed the **Chrome** button next to each bank (and its copy-details popup), added in 0.3.18. The owner does not need it.
+
 ## 0.3.18
 
 - AU Bank login: the password (and username) are typed again. AU moved to a newer Angular Material, so the old class-based selector matched nothing. Fields are now found by their form names (`userid`, `passwd`, `captchaval`), visible boxes only. AU's page also has a hidden duplicate password box.

@@ -49,7 +49,7 @@ function getMostRecentOpenPage(context: BrowserContext): Page | null {
   return pages.length > 0 ? pages[pages.length - 1] : null;
 }
 
-export function getBrowserProfilesBase(): string {
+function getBrowserProfilesBase(): string {
   if (process.env.IPO_DATA_DIR) return join(process.env.IPO_DATA_DIR, '..', 'browser-profiles');
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -77,7 +77,7 @@ function getBrowserDownloadDir(_profileKey: string): string {
   return getSystemDownloadsDir();
 }
 
-export function getPreferredBrowserExecutablePath(): string | null {
+function getPreferredBrowserExecutablePath(): string | null {
   if (process.platform === 'win32') {
     const localAppData = process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local');
     const programFiles = process.env['ProgramFiles'] || 'C:\\Program Files';
