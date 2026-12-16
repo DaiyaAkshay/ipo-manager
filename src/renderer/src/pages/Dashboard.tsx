@@ -1,4 +1,4 @@
-﻿import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+﻿import { Fragment, useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { TOTP } from 'totp-generator';
 import auLogo from '../assets/logos/au.png';
 import yesLogo from '../assets/logos/yes.png';
@@ -505,6 +505,29 @@ function parseBrokerBalance(balance: string | null): BrokerBalanceParts {
   return { funds: plain ? amt(plain[1]) : null, portfolio: null, positions: null };
 }
 
+/** One member's broker money: free funds + equity holdings (portfolio value). */
+interface BrokerMoney { funds: number; holdings: number; byBroker: Array<{ code: string; funds: number | null; holdings: number | null }> }
+
+function computeMemberBrokerMoney(member: Member): BrokerMoney {
+  const out: BrokerMoney = { funds: 0, holdings: 0, byBroker: [] };
+  for (const b of member.brokers) {
+    if (!b.has_password) continue;
+    const bp = parseBrokerBalance(b.balance);
+    const holdings = latestBrokerPortfolio(bp.portfolio, b.balance_fetched_at, b.portfolio_value, b.portfolio_fetched_at).value;
+    out.funds += bp.funds ?? 0;
+    out.holdings += holdings ?? 0;
+    out.byBroker.push({ code: b.broker_code, funds: bp.funds, holdings });
+  }
+  return out;
+}
+
+function computeFamilyBrokerMoney(memberList: Member[]): { funds: number; holdings: number } {
+  return memberList.reduce((acc, m) => {
+    const x = computeMemberBrokerMoney(m);
+    return { funds: acc.funds + x.funds, holdings: acc.holdings + x.holdings };
+  }, { funds: 0, holdings: 0 });
+}
+
 /** Aggregate savings + deposit totals across all members of a family. */
 function computeFamilyParts(memberList: Member[]): BalanceParts {
   return memberList.reduce((acc, m) => {
@@ -621,7 +644,8 @@ type Modal =
   | { type: 'backup-settings' }
   | { type: 'restore-backup' }
   | { type: 'sync-conflict' }
-  | { type: 'member-card'; memberId: number; memberName: string };
+  | { type: 'member-card'; memberId: number; memberName: string }
+  | { type: 'manual-chrome'; memberName: string; bankCode: string; userId: string; password: string; customerId: string };
 
 interface SyncConflictInfo {
   detectedAt: string;
@@ -686,7 +710,7 @@ const EMPTY_R2_FORM: R2Form = { accountId: '', bucket: '', accessKeyId: '', secr
 
 // 'all' = View All, 'spreadsheet' = every member's balances in one table,
 // 'recharge' = SIM recharge tracker, 'totp' = Zerodha TOTP, number = specific family id
-type SelectedView = 'all' | 'spreadsheet' | 'recharge' | 'totp' | 'market' | number;
+type SelectedView = 'all' | 'spreadsheet' | 'holdings' | 'recharge' | 'totp' | 'market' | number;
 
 // â"€â"€ Dashboard â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
@@ -2375,6 +2399,26 @@ export default function Dashboard() {
   }
 
   // ── Member detail card (click name → copyable credentials) ─────────────────
+  /**
+   * Open the bank in a normal Chrome window (no automation) and show copy
+   * buttons for this account's login details. Used when a bank blocks the
+   * automated window after login (AU, Dec 2026: menus stopped responding).
+   */
+  async function openBankInChrome(member: Member, bank: { id: number; bank_code: string }) {
+    try {
+      const res: any = await window.api.bankChrome.open(member.id, bank.id);
+      if (!res?.ok) { showToast('error', `${bank.bank_code}: ${res?.error || 'Could not open Chrome'}`); return; }
+      const detail: any = await window.api.member.fullDetail(member.id);
+      const acct = (detail?.banks || []).find((b: any) => b.id === bank.id) || {};
+      setModal({
+        type: 'manual-chrome', memberName: member.full_name, bankCode: bank.bank_code,
+        userId: acct.user_id || '', password: acct.password || '', customerId: acct.customer_id || '',
+      });
+    } catch (e: any) {
+      showToast('error', `${bank.bank_code}: ${e?.message || String(e)}`);
+    }
+  }
+
   async function openMemberCard(memberId: number, memberName: string) {
     setMemberDetailLoading(true);
     setMemberDetail(null);
@@ -2809,6 +2853,11 @@ export default function Dashboard() {
     : 0;
 
   /** Grand savings + deposit totals across all families (fetched balances only). */
+  const grandBroker = families.reduce((acc, f) => {
+    const x = computeFamilyBrokerMoney(members[f.id] || []);
+    return { funds: acc.funds + x.funds, holdings: acc.holdings + x.holdings };
+  }, { funds: 0, holdings: 0 });
+
   const grandParts = families.reduce<BalanceParts>((acc, f) => {
     const p = computeFamilyParts(members[f.id] || []);
     return {
@@ -3025,6 +3074,13 @@ export default function Dashboard() {
                                 <span>{bank.bank_code}</span>
                               </>
                             )}
+                          </button>
+                          <button
+                            className="btn-row manual-chrome-btn"
+                            title={`Open ${bank.bank_code} in normal Chrome (not automated) and copy the login details from here`}
+                            onClick={() => void openBankInChrome(m, bank)}
+                          >
+                            Chrome
                           </button>
                         </td>
                         <td>
@@ -3305,6 +3361,13 @@ export default function Dashboard() {
             <span className="nav-item-name">All Balances (table)</span>
           </div>
           <div
+            className={`nav-item ${selectedView === 'holdings' ? 'active' : ''}`}
+            onClick={() => setSelectedView('holdings')}
+            title="Equity holdings and broker funds per family, with tick boxes to choose what goes into the total"
+          >
+            <span className="nav-item-name">Holdings &amp; Funds</span>
+          </div>
+          <div
             className={`nav-item ${selectedView === 'recharge' ? 'active' : ''}`}
             onClick={() => setSelectedView('recharge')}
           >
@@ -3413,6 +3476,10 @@ export default function Dashboard() {
         )}
 
         {/* ── SIM Recharge Tracker ── */}
+        {selectedView === 'holdings' && (
+          <HoldingsFundsView families={families} members={members} />
+        )}
+
         {selectedView === 'spreadsheet' && (
           <SpreadsheetView families={families} members={members} onMemberClick={openMemberCard} />
         )}
@@ -3451,6 +3518,18 @@ export default function Dashboard() {
                     <span className="grand-total-chip total">
                       <span className="chip-label">Total</span>
                       {formatTableAmount(grandParts.savings + grandParts.deposit)}
+                    </span>
+                  )}
+                  {grandBroker.holdings > 0 && (
+                    <span className="grand-total-chip holdings" title="Equity holdings across all families (Holdings & Funds lets you pick which)">
+                      <span className="chip-label">Holdings</span>
+                      {formatTableAmount(grandBroker.holdings)}
+                    </span>
+                  )}
+                  {grandBroker.funds !== 0 && (
+                    <span className="grand-total-chip funds" title="Free funds across all broker accounts">
+                      <span className="chip-label">Broker funds</span>
+                      {formatTableAmount(grandBroker.funds)}
                     </span>
                   )}
                   <button
@@ -3585,6 +3664,7 @@ export default function Dashboard() {
               const memberList    = members[family.id] || [];
               const loaded        = !!members[family.id];
               const fp            = computeFamilyParts(memberList);
+              const fbm           = computeFamilyBrokerMoney(memberList);
               const hasBalances   = fp.savings > 0 || fp.deposit > 0;
               const familyBanks   = BANKS.filter(code => memberList.some(m => m.banks.some(b => b.has_password && b.bank_code === code)));
               const familyBrokers = BROKERS.filter(code => memberList.some(m => m.brokers.some(b => b.has_password && b.broker_code === code)));
@@ -3656,6 +3736,23 @@ export default function Dashboard() {
                           <span className="family-bal-chip deposit">
                             <span className="chip-label">FD</span>
                             {formatTableAmount(fp.deposit)}
+                          </span>
+                        )}
+                      </span>
+                    )}
+
+                    {(fbm.holdings > 0 || fbm.funds > 0) && (
+                      <span className="family-balance-group" title="Equity holdings and free funds across this family's broker accounts">
+                        {fbm.holdings > 0 && (
+                          <span className="family-bal-chip holdings">
+                            <span className="chip-label">Holdings</span>
+                            {formatTableAmount(fbm.holdings)}
+                          </span>
+                        )}
+                        {fbm.funds !== 0 && (
+                          <span className="family-bal-chip funds">
+                            <span className="chip-label">Broker funds</span>
+                            {formatTableAmount(fbm.funds)}
                           </span>
                         )}
                       </span>
@@ -4886,6 +4983,39 @@ export default function Dashboard() {
               );
             })()}
 
+            {/* Bank opened in a normal Chrome window → copy login details */}
+            {modal.type === 'manual-chrome' && (
+              <>
+                <div className="modal-head">{modal.bankCode} · {modal.memberName}</div>
+                <div className="modal-body">
+                  <p style={{ marginTop: 0, color: 'var(--text-1)', lineHeight: 1.5 }}>
+                    {modal.bankCode} is open in a normal Chrome window, without automation, so the bank's
+                    menus work as usual. Copy the details below into its login page. The password is
+                    cleared from the clipboard after 45 seconds.
+                  </p>
+                  <div style={{ display: 'grid', gap: 10 }}>
+                    {[
+                      { label: 'User ID', value: modal.userId },
+                      { label: 'Customer ID', value: modal.customerId },
+                      { label: 'Password', value: modal.password },
+                    ].filter(r => r.value).map(r => (
+                      <div key={r.label} className="copy-field">
+                        <span style={{ width: 110, color: 'var(--text-2)', fontSize: 12 }}>{r.label}</span>
+                        <span style={{ flex: 1, fontFamily: 'var(--mono)' }}>
+                          {r.label === 'Password' ? '•'.repeat(Math.min(r.value.length, 12)) : r.value}
+                        </span>
+                        <button className="btn-row copy-btn" type="button"
+                          onClick={() => void copyText(`${modal.bankCode} ${r.label}`, r.value)}>Copy</button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="modal-foot">
+                  <button className="btn btn-ghost" onClick={() => setModal({ type: 'none' })}>Close</button>
+                </div>
+              </>
+            )}
+
             {/* Member detail card (click member name → copyable creds) */}
             {modal.type === 'member-card' && (
               <>
@@ -5778,6 +5908,149 @@ function RechargeTrackerPage() {
           </tbody>
         </table>
       )}
+    </div>
+  );
+}
+
+/**
+ * Holdings & Funds: equity holdings (latest portfolio value) and free broker
+ * funds, per member and per family, with tick boxes to choose what goes into
+ * the grand total. Choices are remembered on this PC (localStorage).
+ */
+const HF_STORE_KEY = 'ipo.holdingsFunds.excluded.v1';
+
+function HoldingsFundsView({ families, members }: { families: Family[]; members: Record<number, Member[]> }) {
+  const [excludedFamilies, setExcludedFamilies] = useState<Set<number>>(() => new Set());
+  const [excludedMembers, setExcludedMembers] = useState<Set<number>>(() => new Set());
+  const [openFamilies, setOpenFamilies] = useState<Set<number>>(() => new Set());
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(HF_STORE_KEY);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        setExcludedFamilies(new Set(saved.families || []));
+        setExcludedMembers(new Set(saved.members || []));
+      }
+    } catch { /* storage unavailable — start with everything ticked */ }
+  }, []);
+
+  function persist(fam: Set<number>, mem: Set<number>) {
+    try {
+      localStorage.setItem(HF_STORE_KEY, JSON.stringify({ families: [...fam], members: [...mem] }));
+    } catch { /* ignore */ }
+  }
+  function toggleFamily(id: number) {
+    const next = new Set(excludedFamilies);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setExcludedFamilies(next); persist(next, excludedMembers);
+  }
+  function toggleMember(id: number) {
+    const next = new Set(excludedMembers);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setExcludedMembers(next); persist(excludedFamilies, next);
+  }
+  function setAll(include: boolean) {
+    const fam = include ? new Set<number>() : new Set(families.map(f => f.id));
+    const mem = new Set<number>();
+    setExcludedFamilies(fam); setExcludedMembers(mem); persist(fam, mem);
+  }
+  function toggleOpen(id: number) {
+    setOpenFamilies(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  }
+
+  const rows = families.map(f => {
+    const list = members[f.id] || [];
+    const memberRows = list.map(m => ({ member: m, money: computeMemberBrokerMoney(m) }))
+      .filter(r => r.money.byBroker.length > 0);
+    const familyIncluded = !excludedFamilies.has(f.id);
+    const included = memberRows.filter(r => familyIncluded && !excludedMembers.has(r.member.id));
+    const sum = (rs: typeof memberRows) => rs.reduce((a, r) => ({ funds: a.funds + r.money.funds, holdings: a.holdings + r.money.holdings }), { funds: 0, holdings: 0 });
+    return { family: f, memberRows, familyIncluded, all: sum(memberRows), selected: sum(included), includedCount: included.length };
+  });
+  const grand = rows.reduce((a, r) => ({ funds: a.funds + r.selected.funds, holdings: a.holdings + r.selected.holdings, members: a.members + r.includedCount }), { funds: 0, holdings: 0, members: 0 });
+  const loading = families.some(f => !members[f.id]);
+
+  const money = (v: number | null | undefined) => (v === null || v === undefined ? '—' : formatTableAmount(v));
+  const tile = (label: string, value: number, accent?: string) => (
+    <div style={{ background: 'var(--bg-1)', border: '1px solid var(--line)', borderRadius: 8, padding: '14px 16px', minWidth: 180 }}>
+      <div style={{ fontSize: 11, color: 'var(--text-2)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</div>
+      <div style={{ fontSize: 22, fontWeight: 600, marginTop: 4, fontFamily: 'var(--mono)', color: accent || 'var(--text-0)' }}>{formatTableAmount(value)}</div>
+    </div>
+  );
+
+  return (
+    <div style={{ padding: '24px 28px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+        <div>
+          <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>Holdings &amp; Funds</h2>
+          <div style={{ fontSize: 12, color: 'var(--text-2)', marginTop: 4 }}>
+            Ticked families and members make up the total · {grand.members} member{grand.members === 1 ? '' : 's'} included
+            {loading ? ' · loading…' : ''}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button className="btn-row" onClick={() => setAll(true)}>Tick all</button>
+          <button className="btn-row" onClick={() => setAll(false)}>Untick all</button>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 18 }}>
+        {tile('Equity holdings', grand.holdings)}
+        {tile('Broker funds', grand.funds)}
+        {tile('Total', grand.holdings + grand.funds, 'var(--accent)')}
+      </div>
+
+      <div style={{ background: 'var(--bg-1)', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
+        <table className="hf-table">
+          <thead>
+            <tr><th style={{ width: 36 }} /><th>Family / member</th><th>Brokers</th><th className="num">Holdings</th><th className="num">Broker funds</th><th className="num">Total</th></tr>
+          </thead>
+          <tbody>
+            {rows.map(r => {
+              const open = openFamilies.has(r.family.id);
+              return (
+                <Fragment key={r.family.id}>
+                  <tr className={`hf-family${r.familyIncluded ? '' : ' hf-excluded'}`}>
+                    <td><input type="checkbox" checked={r.familyIncluded} onChange={() => toggleFamily(r.family.id)} title="Include this family in the total" /></td>
+                    <td>
+                      <button className="hf-expand" onClick={() => toggleOpen(r.family.id)}>{open ? '▾' : '▸'}</button>
+                      <b>{r.family.family_name}</b>
+                      <span className="hf-sub"> · {r.memberRows.length} with broker accounts</span>
+                    </td>
+                    <td className="hf-sub">{r.includedCount < r.memberRows.length && r.familyIncluded ? `${r.includedCount} of ${r.memberRows.length} ticked` : ''}</td>
+                    <td className="num">{money((r.familyIncluded ? r.selected : r.all).holdings)}</td>
+                    <td className="num">{money((r.familyIncluded ? r.selected : r.all).funds)}</td>
+                    <td className="num"><b>{money((r.familyIncluded ? r.selected : r.all).holdings + (r.familyIncluded ? r.selected : r.all).funds)}</b></td>
+                  </tr>
+                  {open && r.memberRows.map(({ member, money: mm }) => {
+                    const memberIncluded = r.familyIncluded && !excludedMembers.has(member.id);
+                    return (
+                      <tr key={member.id} className={`hf-member${memberIncluded ? '' : ' hf-excluded'}`}>
+                        <td><input type="checkbox" disabled={!r.familyIncluded} checked={memberIncluded} onChange={() => toggleMember(member.id)} title="Include this member in the total" /></td>
+                        <td style={{ paddingLeft: 34 }}>{member.full_name}</td>
+                        <td className="hf-sub">
+                          {mm.byBroker.map(b => `${b.code}: ${b.holdings !== null ? formatTableAmount(b.holdings) : '—'} / ${b.funds !== null ? formatTableAmount(b.funds) : '—'}`).join(' · ')}
+                        </td>
+                        <td className="num">{money(mm.holdings)}</td>
+                        <td className="num">{money(mm.funds)}</td>
+                        <td className="num">{money(mm.holdings + mm.funds)}</td>
+                      </tr>
+                    );
+                  })}
+                </Fragment>
+              );
+            })}
+            {rows.length === 0 && (
+              <tr><td colSpan={6} className="hf-sub" style={{ padding: 16 }}>No families yet.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div className="hf-sub" style={{ marginTop: 8 }}>
+        Holdings = latest portfolio value (downloaded report or last balance fetch, whichever is newer). Broker funds = the
+        Funds figure from the last balance fetch. Per broker: holdings / funds. Refresh brokers on the main dashboard to update.
+      </div>
     </div>
   );
 }

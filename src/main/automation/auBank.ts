@@ -10,6 +10,37 @@ import { appendAutomationLog } from '../logging';
 import { clearPageHint, getOtpOrWaitForManualEntry, showPageHint, waitForManualStep } from './manualStep';
 
 const LOGIN_URL = 'https://netbanking.au.bank.in/drb/';
+
+/**
+ * Login fields by Angular form-control name (checked live 2026-12-16). AU moved
+ * to Angular Material MDC: the class is now `mat-mdc-input-element`, so the old
+ * `input.mat-input-element[class*="passwordMa"]` selector matched nothing and
+ * the password was never typed. The page also carries a HIDDEN duplicate
+ * password input (type=password, same formcontrolname), hence `:visible`.
+ */
+const AU_USERNAME_SEL = [
+  'input[formcontrolname="userid"]',
+  'input[type="text"]',
+].map(sel => `${sel}:visible`).join(', ');
+const AU_PASSWORD_SEL = [
+  'input[formcontrolname="passwd"]',
+  'input[class*="passwordMask"]',
+  'input[type="password"]',
+].map(sel => `${sel}:visible`).join(', ');
+
+/**
+ * fill(), and if the masked password box didn't take the whole value, type it
+ * key by key instead (the passwordMask directive rewrites what's displayed).
+ */
+async function fillAuInput(field: Locator, value: string): Promise<void> {
+  await field.click({ timeout: 4_000 }).catch(() => {});
+  await field.fill(value);
+  const got = await field.inputValue().catch(() => '');
+  if (got.length !== value.length) {
+    await field.fill('');
+    await field.pressSequentially(value, { delay: 40 });
+  }
+}
 const INR = '\u20B9';
 
 /**
@@ -336,7 +367,7 @@ async function handleAuIpoPortalAuth(page: Page, draft: IpoBidDraft): Promise<vo
     let passwordFieldRef: Locator | null = null;
     if (draft.username) {
       try {
-        const userInput = page.locator('input[type="text"]').first();
+        const userInput = page.locator(AU_USERNAME_SEL).first();
         if (await userInput.isVisible({ timeout: 3_000 }).catch(() => false)) {
           await userInput.fill(draft.username);
           console.log('[AU Bank][ipo-auth] Filled username on IPO portal.');
@@ -347,9 +378,9 @@ async function handleAuIpoPortalAuth(page: Page, draft: IpoBidDraft): Promise<vo
     // ── Fill password ──────────────────────────────────────────────────────
     if (draft.password) {
       try {
-        const passField = page.locator('input[type="password"], input.mat-input-element[class*="passwordMa"]').first();
+        const passField = page.locator(AU_PASSWORD_SEL).first();
         if (await passField.isVisible({ timeout: 3_000 }).catch(() => false)) {
-          await passField.fill(draft.password);
+          await fillAuInput(passField, draft.password);
           passwordFieldRef = passField;
           console.log('[AU Bank][ipo-auth] Filled password on IPO portal.');
         }
@@ -531,6 +562,7 @@ async function findAuCaptchaInput(page: Page, username: string, passwordField?: 
   const loginButton = page.locator('button:has-text("Login"), input[type="submit"][value*="Login" i], input[type="button"][value*="Login" i]').first();
   const loginBox = await loginButton.boundingBox().catch(() => null);
   const specific = await firstVisibleLocator(page, [
+    'input[formcontrolname="captchaval"]',
     'xpath=//*[contains(translate(normalize-space(.), "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"), "captcha")]/ancestor::*[contains(@class, "mat-form-field") or self::mat-form-field][1]//input',
     'xpath=//*[contains(translate(normalize-space(.), "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"), "captcha")]/following::input[1]',
     'mat-form-field:has-text("Captcha") input',
@@ -2015,11 +2047,9 @@ export const auBankAdapter: LoginAdapter = {
     await recoverAuSessionExpired(page);
 
     try {
-      await page.waitForSelector('input[type="text"]', { timeout: 15_000 });
-      // .first(): page.fill() is strict and throws if a second text input (e.g.
-      // the CAPTCHA box) has rendered too — which left the username blank while
-      // being logged as "field not found". The username is the first one.
-      await page.locator('input[type="text"]').first().fill(creds.username);
+      const userField = page.locator(AU_USERNAME_SEL).first();
+      await userField.waitFor({ state: 'visible', timeout: 15_000 });
+      await fillAuInput(userField, creds.username);
       console.log('[AU Bank] Filled username');
     } catch {
       console.error('[AU Bank] Could not find username field.');
@@ -2027,9 +2057,9 @@ export const auBankAdapter: LoginAdapter = {
 
     let passwordFieldRef: Locator | null = null;
     try {
-      const passwordField = page.locator('input.mat-input-element[class*="passwordMa"]').first();
+      const passwordField = page.locator(AU_PASSWORD_SEL).first();
       await passwordField.waitFor({ state: 'visible', timeout: 15_000 });
-      await passwordField.fill(creds.password);
+      await fillAuInput(passwordField, creds.password);
       passwordFieldRef = passwordField;
       console.log('[AU Bank] Filled password');
     } catch {

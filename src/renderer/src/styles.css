@@ -3293,3 +3293,24 @@ body {
 }
 .spreadsheet .mono-cell { font-family: var(--mono); }
 .spreadsheet .muted-cell { color: var(--text-3); text-align: center; }
+
+/* Normal-Chrome hand-off button next to a bank's name */
+.manual-chrome-btn { margin-left: 6px; padding: 2px 8px; font-size: 11px; }
+
+/* Holdings & Funds dashboard */
+.family-bal-chip.holdings { border-color: var(--broker); }
+.family-bal-chip.funds { border-color: var(--line-2); }
+.hf-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.hf-table th { text-align: left; padding: 9px 10px; color: var(--text-2); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--line); }
+.hf-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.hf-table .num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+.hf-table tr.hf-family { background: var(--bg-2); }
+.hf-table tr.hf-excluded td { opacity: 0.45; }
+.hf-table tr.hf-excluded td:first-child { opacity: 1; }
+.hf-sub { color: var(--text-2); font-size: 12px; }
+.hf-expand { background: none; border: none; color: var(--text-1); cursor: pointer; padding: 0 6px 0 0; font-size: 12px; }
+
+/* Keep the family name visible when the header carries many chips. */
+.family-summary-row { flex-wrap: wrap; row-gap: 6px; }
+.family-summary-name { flex: 1 1 140px; min-width: 120px; }
+.grand-total-chip.holdings, .grand-total-chip.funds { border-color: var(--broker); }

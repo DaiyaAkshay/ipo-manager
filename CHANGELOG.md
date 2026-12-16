@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.18
+
+- AU Bank login: the password (and username) are typed again. AU moved to a newer Angular Material, so the old class-based selector matched nothing. Fields are now found by their form names (`userid`, `passwd`, `captchaval`), visible boxes only. AU's page also has a hidden duplicate password box.
+- New **Chrome** button next to each bank: opens that bank in a normal Chrome window (no automation, separate profile per member and bank) and shows copy buttons for the user ID and password. AU's site now runs Cloudflare bot detection. After an automated login its menus stop responding, so use this window for anything past the balance.
+- New **Holdings & Funds** page (Tools): equity holdings and broker funds per member and per family, with tick boxes to choose which families and members make up the total. The choice is remembered on this PC.
+- Family rows and the overall row on the main dashboard also show **Holdings** and **Broker funds** totals.
+
 ## 0.3.17
 
 - Dhan: after the separate Journal by Dhan login, open Holdings from inside the Journal. Jumping straight to the holdings address sent it back to the login page. A remembered device that shows only "Proceed Ahead to Trade" is now clicked through instead of waiting for a mobile-number box.

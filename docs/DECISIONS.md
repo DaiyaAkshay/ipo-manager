@@ -170,3 +170,33 @@ there. `codex/backup-review` and `codex/device-sync-audit` were not merged.
 They are Codex audit notes, and the device-sync test they carry is an older
 copy of the one fixed in v0.3.10.
 
+## 2026-12-16 — AU: Cloudflare bot detection; normal-Chrome hand-off; Holdings & Funds
+
+On 2026-12-14 the AU login stopped filling the password ("Could not find
+password field"). AU moved to Angular Material MDC, so the class is now
+`mat-mdc-input-element` and the old `input.mat-input-element[class*=passwordMa]`
+matched nothing. The fields are now found by `formcontrolname` (`userid`,
+`passwd`, `captchaval`) with `:visible`, because a hidden duplicate password
+input exists. The new code was checked on the live page in the app's Chrome
+setup with dummy values, without submitting.
+
+AU now loads Cloudflare's challenge platform (`/cdn-cgi/challenge-platform`).
+The owner reported that after an automated login the dashboard shows but
+menus and tiles do nothing, while a normal Chrome works. The app does not try
+to hide its automation from a bank's security checks: that would mean
+defeating the bank's control. Instead, `automation/manualChrome.ts` opens the
+bank in plain Chrome, with no Playwright, no remote debugging and a separate
+`browser-profiles/MANUAL-BANK-<code>-<member>` profile. The UI shows copy
+buttons for the login details, and the clipboard auto-clears passwords after
+45 s. Automated login + balance fetch stay as they are.
+
+Holdings & Funds reads data the dashboard already has: holdings from
+`latestBrokerPortfolio` (newer of report vs login balance) and funds from
+the balance string. The include/exclude choice is per-PC (localStorage) and
+does not sync.
+
+The owner reported that new members have no PAN/Aadhaar input. The Add/Edit
+Member form in both the code and the installed 0.3.17 bundle has both fields.
+This was checked in a renderer harness and by inspecting `app.asar`. It is
+not changed here; a screenshot is pending.
+

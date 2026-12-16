@@ -7,6 +7,7 @@ import { vaultInitialized, deriveMasterKey, passwordStrengthIssues } from './cry
 import { encryptField, decryptField, lastN, clearKeyCache as clearFieldKeyCache } from './crypto/field';
 import { beginAutomation, endAutomation, activeAutomations } from './activity';
 import { getBankAdapter, getBrokerAdapter, getOtpPreset } from './automation/registry';
+import { openBankInManualChrome } from './automation/manualChrome';
 import {
   waitForOtp,
   getGmailConnectionStatus,
@@ -677,7 +678,7 @@ export function registerIpcHandlers(ipc: IpcMain): void {
       email_password: await decryptField(m.email_password_enc).catch(() => ''),
       documents: getMemberDocumentSummaryMap(db, memberId),
       banks: await Promise.all(banks.map(async b => ({
-        bank_code: b.bank_code, ifsc: b.ifsc, account_last4: b.account_last4,
+        id: b.id, bank_code: b.bank_code, ifsc: b.ifsc, account_last4: b.account_last4,
         user_id: await decryptField(b.user_id_enc),
         password: await decryptField(b.password_enc),
         account_number: await decryptField(b.account_number_enc),
@@ -929,6 +930,14 @@ export function registerIpcHandlers(ipc: IpcMain): void {
   ipc.handle('automation:cancelCurrent', async () => {
     const closedContexts = await closeAllBrowserSessions();
     return { ok: true, closedContexts };
+  });
+
+  // Normal (non-automated) Chrome for steps a bank blocks in the automated window.
+  ipc.handle('bank:openInChrome', async (_, payload: { memberId: number; bankId: number }) => {
+    const row = getDb().prepare('SELECT bank_code FROM bank_accounts WHERE id = ? AND member_id = ?')
+      .get(payload?.bankId, payload?.memberId) as { bank_code: string } | undefined;
+    if (!row) return { ok: false, error: 'Bank account not found' };
+    return openBankInManualChrome(row.bank_code, Number(payload.memberId));
   });
 
   ipc.handle('login:bank', async (_, payload: { memberId: number; bankId: number; closeAfterFetch?: boolean }) => {
