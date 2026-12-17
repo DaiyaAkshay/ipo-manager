@@ -14,10 +14,13 @@
  * The classic OnlineSBI page (a.login_button → input#username / input#label2 /
  * input#loginCaptchaValue) is still handled in case SBI serves it again.
  *
- * After login SBI shows a separate OTP page (mobile OTP only, no email).
- * The app pops an OTP dialog so the user can type it in from their phone.
+ * After login SBI asks for a mobile OTP. The page is classified every second
+ * (waitForSbiNextStep): an OTP-labelled box, a 6/8-digit box or single-digit
+ * boxes = OTP step; the YONO home / account words = dashboard. The user types
+ * the OTP in the browser. Anything unrecognised is logged as one masked line
+ * ([SBI][after-login-unrecognised]) so a changed screen shows up in the log.
  *
- * otpMode = 'manual' — skips Gmail polling; uses the in-app IPC dialog.
+ * otpMode = 'manual' — no Gmail polling; the user types the OTP in the browser.
  */
 
 import { Locator, Page } from 'playwright';
@@ -48,6 +51,81 @@ const YONO_CAPTCHA = [
   'input[formcontrolname*="captcha" i]',
   'input[type="text"][maxlength="5"]',
 ];
+
+async function clickFirstVisible(page: Page, selectors: string[]): Promise<boolean> {
+  for (const sel of selectors) {
+    const loc = page.locator(sel).filter({ visible: true }).first();
+    if (await loc.count().catch(() => 0)) {
+      await loc.click({ timeout: 3_000 }).catch(() => {});
+      return true;
+    }
+  }
+  return false;
+}
+
+/** One log line describing the page (labels, buttons, short text; digits masked). */
+async function logSbiPage(page: Page, label: string): Promise<void> {
+  const info = await page.evaluate(() => {
+    const vis = (e: Element) => { const r = (e as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const mask = (t: string) => t.replace(/\d/g, '#').replace(/\s+/g, ' ').trim();
+    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input')).filter(vis).slice(0, 15).map(i => {
+      const lab = (i.closest('mat-form-field')?.querySelector('mat-label, label') as HTMLElement | null)?.innerText || i.getAttribute('aria-label') || i.placeholder || '';
+      return `${i.type}/ml${i.maxLength}/${mask(lab).slice(0, 30)}`;
+    });
+    const buttons = Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"], a.btn')).filter(vis)
+      .map(b => mask(b.innerText || '').slice(0, 30)).filter(Boolean).slice(0, 20);
+    return { url: location.href.replace(/[?#].*$/, ''), inputs, buttons, text: mask(document.body?.innerText || '').slice(0, 300) };
+  }).catch(() => null);
+  if (info) console.log(`[SBI][${label}] url=${info.url} | inputs=${JSON.stringify(info.inputs)} | buttons=${JSON.stringify(info.buttons)} | text="${info.text}"`);
+}
+
+type SbiStep =
+  | { kind: 'otp'; field: Locator; how: string }
+  | { kind: 'dashboard' }
+  | { kind: 'unknown' };
+
+/**
+ * Classify the page every second until it is an OTP step or the dashboard.
+ * OTP: a box labelled OTP, a 6/8-digit box, or ≥4 single-digit boxes.
+ * Dashboard: YONO home URL or account words with no login/OTP boxes left.
+ */
+async function waitForSbiNextStep(page: Page, timeoutMs: number, opts: { afterOtp?: boolean } = {}): Promise<SbiStep> {
+  const deadline = Date.now() + timeoutMs;
+  let logged = false;
+  const started = Date.now();
+  while (Date.now() < deadline) {
+    if (page.isClosed()) return { kind: 'unknown' };
+    const probe = await page.evaluate(() => {
+      const vis = (e: Element) => { const r = (e as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+      const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input')).filter(i => vis(i) && i.type !== 'hidden');
+      const labelOf = (i: HTMLInputElement) => `${(i.closest('mat-form-field')?.querySelector('mat-label, label') as HTMLElement | null)?.innerText || ''} ${i.getAttribute('aria-label') || ''} ${i.placeholder} ${i.name} ${i.id} ${i.getAttribute('formcontrolname') || ''}`;
+      const labelled = inputs.findIndex(i => /\botp\b|one\s*time|verification\s*code/i.test(labelOf(i)));
+      const sized = inputs.findIndex(i => [6, 8].includes(i.maxLength) && ['text', 'tel', 'number', 'password'].includes(i.type));
+      const digits = inputs.filter(i => i.maxLength === 1).length;
+      const text = document.body?.innerText || '';
+      const loginCard = inputs.some(i => i.type === 'password' && i.maxLength === 20);
+      const dash = /\/home\//i.test(location.pathname)
+        || (/account\s+summary|available\s+balance|my\s+accounts|logout|log\s*out/i.test(text) && !loginCard);
+      return { labelled, sized, digits, dash, loginCard, otpWords: /\botp\b|one\s*time\s*password/i.test(text) };
+    }).catch(() => null);
+    if (probe) {
+      if (probe.dash && (opts.afterOtp || probe.labelled < 0)) return { kind: 'dashboard' };
+      if (!opts.afterOtp) {
+        const inputs = page.locator('input:visible');
+        if (probe.labelled >= 0) return { kind: 'otp', field: inputs.nth(probe.labelled), how: 'labelled box' };
+        if (probe.digits >= 4 && probe.otpWords) return { kind: 'otp', field: page.locator('input[maxlength="1"]:visible').first(), how: 'digit boxes' };
+        if (probe.sized >= 0 && probe.otpWords && !probe.loginCard) return { kind: 'otp', field: inputs.nth(probe.sized), how: '6/8-digit box' };
+      }
+    }
+    if (!logged && Date.now() - started > 20_000) {
+      logged = true;
+      await logSbiPage(page, opts.afterOtp ? 'after-otp-unrecognised' : 'after-login-unrecognised');
+    }
+    await page.waitForTimeout(1_000);
+  }
+  await logSbiPage(page, 'step-timeout');
+  return { kind: 'unknown' };
+}
 
 export const sbiBankAdapter: LoginAdapter = {
   code: 'SBI',
@@ -125,64 +203,45 @@ export const sbiBankAdapter: LoginAdapter = {
       return;
     }
 
-    // After the login form is submitted, wait for an OTP input to appear
-    try {
-      const otpField = page.locator([
-        'mat-form-field:has(mat-label:has-text("OTP")) input',
-        'input[formcontrolname*="otp" i]',
-        'input[name="txnAuthCode"]',
-        'input[name="otp"]',
-        'input[name="OTP"]',
-        'input[id*="otp" i]',
-        'input[id*="auth" i][maxlength]',
-        'input[placeholder*="OTP" i]',
-        'input[maxlength="6"][type="text"]',
-        'input[maxlength="6"][type="number"]',
-        'input[maxlength="6"][type="tel"]',
-        'input[maxlength="6"][type="password"]',
-      ].join(', ')).first();
-
-      await otpField.waitFor({ state: 'visible', timeout: 30_000 });
-      console.log('[SBI] ✓ OTP page detected — requesting OTP from user…');
-
-      // ── Step 6: OTP from Gmail, or wait for the user to type it ────────────
-      const otp = await otpOrManual(page, fetchOtp, 'SBI', otpField);
-      if (!otp) {
-        console.log('[SBI] OTP step finished in the browser (or timed out) — continuing.');
-      } else {
-        console.log('[SBI] ✓ OTP received');
-        await otpField.clear();
-        await otpField.fill(otp);
-
-        // ── Step 7: Submit OTP ───────────────────────────────────────────────
-        const submitBtn = page.locator([
-          'input[type="submit"]',
-          'button[type="submit"]',
-          'button:has-text("Submit")',
-          'button:has-text("SUBMIT")',
-          'button:has-text("Confirm")',
-          'button:has-text("CONFIRM")',
-          'button:has-text("Proceed")',
-          'a:has-text("Submit")',
-        ].join(', ')).first();
-
-        if (await submitBtn.isVisible().catch(() => false)) {
-          await submitBtn.click();
-          console.log('[SBI] ✓ OTP submitted — login complete.');
+    // ── After the login form: OTP step or dashboard (up to 5 min) ─────────────
+    // 2026-12-14: the password card went away but none of the old OTP
+    // selectors matched within 30 s, so login gave up and the balance was read
+    // on the wrong page. Now classify the page every second instead.
+    const state = await waitForSbiNextStep(page, 300_000);
+    if (state.kind === 'otp') {
+      console.log(`[SBI] ✓ OTP step detected (${state.how}).`);
+      const otpField = state.field;
+      try {
+        const otp = await otpOrManual(page, fetchOtp, 'SBI', otpField);
+        if (!otp) {
+          console.log('[SBI] OTP step finished in the browser (or timed out) — continuing.');
         } else {
-          await otpField.press('Enter');
-          console.log('[SBI] ✓ Pressed Enter to submit OTP.');
+          console.log('[SBI] ✓ OTP received');
+          if (state.how === 'digit boxes') {
+            await otpField.click().catch(() => {});
+            await page.keyboard.type(otp, { delay: 60 });
+          } else {
+            await otpField.fill('');
+            await otpField.fill(otp);
+          }
+          const submitted = await clickFirstVisible(page, [
+            'button:has-text("Submit")', 'button:has-text("SUBMIT")', 'button:has-text("Verify")',
+            'button:has-text("Confirm")', 'button:has-text("Proceed")', 'button:has-text("Login")',
+            'button[type="submit"]', 'input[type="submit"]',
+          ]);
+          if (!submitted) await otpField.press('Enter').catch(() => {});
+          console.log('[SBI] ✓ OTP submitted.');
         }
+      } catch (e: any) {
+        console.warn('[SBI] OTP step failed:', e?.message ?? e);
       }
-
-    } catch (e: any) {
-      const msg: string = e?.message ?? String(e);
-      if (msg.includes('OTP_TIMEOUT') || msg.includes('OTP_CANCELLED')) {
-        console.warn('[SBI] OTP entry was cancelled or timed out.');
-      } else {
-        console.warn('[SBI] OTP step failed:', msg);
-        console.warn('[SBI] You may need to enter the OTP manually in the browser.');
-      }
+      const after = await waitForSbiNextStep(page, 120_000, { afterOtp: true });
+      if (after.kind === 'dashboard') console.log('[SBI] ✓ Dashboard reached:', page.url());
+      else console.warn('[SBI] Dashboard not detected after the OTP step.');
+    } else if (state.kind === 'dashboard') {
+      console.log('[SBI] ✓ Dashboard reached (no OTP asked):', page.url());
+    } else {
+      console.warn('[SBI] Neither an OTP step nor the dashboard was recognised within 5 min.');
     }
 
     console.log('[SBI] Browser remains open for IPO application.');
@@ -190,10 +249,10 @@ export const sbiBankAdapter: LoginAdapter = {
 
   async fetchBalance(page: Page): Promise<string | null> {
     try {
-      // Give SBI's post-login dashboard time to load fully
-      await page.waitForTimeout(4000);
-
-      const balance = await page.evaluate((): string | null => {
+      // Poll up to 20 s on the landing page; if no balance shows, open the
+      // accounts section and poll again (YONO lands on a home page whose
+      // balance may sit behind an Accounts tab).
+      const readBalance = () => page.evaluate((): string | null => {
         const text = (document.body as HTMLElement).innerText || '';
 
         // SBI account summary page shows "Available Balance" per account.
@@ -214,7 +273,28 @@ export const sbiBankAdapter: LoginAdapter = {
           if (m?.[1]) return '₹' + m[1];
         }
         return null;
-      });
+      }).catch(() => null);
+
+      const poll = async (ms: number) => {
+        const until = Date.now() + ms;
+        while (Date.now() < until) {
+          const b = await readBalance();
+          if (b) return b;
+          await page.waitForTimeout(1_000);
+        }
+        return null;
+      };
+
+      let balance = await poll(20_000);
+      if (!balance) {
+        const opened = await clickFirstVisible(page, [
+          'a:has-text("Account Summary")', 'button:has-text("Account Summary")',
+          'a:has-text("My Accounts")', 'button:has-text("My Accounts")',
+          'a:has-text("Accounts")', 'button:has-text("Accounts")', '[role="tab"]:has-text("Accounts")',
+        ]);
+        if (opened) balance = await poll(15_000);
+      }
+      if (!balance) await logSbiPage(page, 'balance-not-found');
 
       if (balance) {
         console.log('[SBI] ✓ Balance fetched:', balance);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.25
+
+- SBI: after the login form, the app now waits up to 5 min for whichever comes next instead of giving up after 30 s. An OTP step is an OTP-labelled box, a 6/8-digit box or single-digit boxes; the user types the OTP. The dashboard is detected separately. On 14 Dec the OTP screen matched none of the old selectors, so login stopped and the balance was read on the login page. Any unrecognised screen is logged once as a masked line describing it.
+- SBI balance: polls the landing page for up to 20 s, then opens Accounts / Account Summary if needed. When nothing is found, it logs what the page shows.
+
 ## 0.3.24
 
 - Angel One Save & Open now reads the figures. Angel's "Your Holding Details" file is password-protected, so the spreadsheet reader refused it. The app now unlocks its own copy with the member's saved details (PAN in capitals first, then client ID, login ID, date of birth formats, mobile), using `officecrypto-tool` (MIT). The Downloads copy is untouched. Passwords are never logged; the log says which detail worked, or that none did.
