@@ -203,8 +203,22 @@ export async function otpOrManual(
 export function otpPromptOnPage(page: Page): { isVisible: () => Promise<boolean> } {
   return {
     isVisible: async () => {
-      const text = await page.evaluate(() => (document.body as HTMLElement | null)?.innerText || '').catch(() => '');
-      return /\bOTP\b|one[\s-]*time\s+pass/i.test(text);
+      // Text alone is not enough: dashboards can mention "OTP" too (Angel,
+      // 2026-12-17 — the login then waited the full 5 minutes). Require an
+      // OTP-style input on screen, and treat a PIN screen as "OTP done".
+      return page.evaluate(() => {
+        const text = (document.body as HTMLElement | null)?.innerText || '';
+        if (!/\bOTP\b|one[\s-]*time\s+pass/i.test(text)) return false;
+        if (/\b(?:enter|your|login)\s+(?:m?pin)\b|\bM-?PIN\b/i.test(text) && !/\benter\s+(?:the\s+)?otp\b/i.test(text)) return false;
+        const visible = (el: Element) => {
+          const r = (el as HTMLElement).getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        };
+        return Array.from(document.querySelectorAll<HTMLInputElement>('input'))
+          .some(i => visible(i) && i.type !== 'hidden' && i.type !== 'search'
+            && (i.maxLength === 1 || (i.maxLength >= 4 && i.maxLength <= 8)
+              || i.autocomplete === 'one-time-code' || /otp/i.test(`${i.name} ${i.id} ${i.placeholder}`)));
+      }).catch(() => false);
     },
   };
 }

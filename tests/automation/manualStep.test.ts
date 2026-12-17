@@ -102,9 +102,32 @@ describe('otpOrManual', () => {
 });
 
 describe('otpPromptOnPage', () => {
-  const pageWithText = (text: string) => ({ evaluate: async () => text }) as unknown as Page;
-  it('is visible while the page asks for an OTP, not on a PIN screen', async () => {
-    expect(await otpPromptOnPage(pageWithText('Enter the OTP sent to your email')).isVisible()).toBe(true);
-    expect(await otpPromptOnPage(pageWithText('Enter your 4-digit PIN')).isVisible()).toBe(false);
+  // Runs the in-page check against a tiny stand-in DOM.
+  type FakeInput = { type?: string; maxLength?: number; autocomplete?: string; name?: string; id?: string; placeholder?: string; visible?: boolean };
+  const pageWith = (text: string, inputs: FakeInput[]) => ({
+    evaluate: async (fn: () => unknown) => {
+      const g = globalThis as any;
+      const prev = g.document;
+      g.document = {
+        body: { innerText: text },
+        querySelectorAll: () => inputs.map(i => ({
+          type: i.type ?? 'text', maxLength: i.maxLength ?? -1, autocomplete: i.autocomplete ?? '',
+          name: i.name ?? '', id: i.id ?? '', placeholder: i.placeholder ?? '',
+          getBoundingClientRect: () => (i.visible === false ? { width: 0, height: 0 } : { width: 40, height: 40 }),
+        })),
+      };
+      try { return fn(); } finally { g.document = prev; }
+    },
+  }) as unknown as Page;
+  const boxes = (n: number) => Array.from({ length: n }, () => ({ maxLength: 1 }));
+
+  it('is visible on an OTP screen with OTP boxes', async () => {
+    expect(await otpPromptOnPage(pageWith('Enter the OTP sent to your email', boxes(6))).isVisible()).toBe(true);
+  });
+  it('is not visible on a PIN screen', async () => {
+    expect(await otpPromptOnPage(pageWith('Enter your 4-digit PIN', boxes(4))).isVisible()).toBe(false);
+  });
+  it('is not visible on a dashboard that merely mentions OTP (Angel, 2026-12-17)', async () => {
+    expect(await otpPromptOnPage(pageWith('Watchlist · Login with OTP enabled · NIFTY 25,711', [{ type: 'search', maxLength: 50 }])).isVisible()).toBe(false);
   });
 });

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.23
+
+- Angel One: when the OTP is typed in the browser (Gmail not connected), the login carries on at once instead of waiting 5 minutes. Angel's dashboard also mentions "OTP", so the old text check never saw the step end. It now uses Angel's own screen detection.
+- Dhan / mStock: the same "OTP still showing" check needs an OTP-style input on screen and treats a PIN screen as done.
+
 ## 0.3.22 — UI audit fixes
 
 - Bank balances are no longer cut off ("53,…"). The bank column is wider, amounts wrap instead of truncating, and the narrow layout (below 1100 px) no longer computes an ~800,000 px column.

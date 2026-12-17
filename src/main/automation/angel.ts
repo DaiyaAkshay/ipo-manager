@@ -26,7 +26,7 @@
  */
 
 import { Download, Page, Locator, BrowserContext } from 'playwright';
-import { otpOrManual, otpPromptOnPage } from './manualStep';
+import { otpOrManual } from './manualStep';
 import { DownloadedBrokerReport, LoginAdapter, LoginCredentials, resolveBrowserDownload } from './browser';
 
 const LOGIN_URL = 'https://trade.angelone.in/';
@@ -674,7 +674,13 @@ export const angelAdapter: LoginAdapter = {
       let otp = '';
       let typedInBrowser = false;
       try {
-        const raw = await otpOrManual(page, fetchOtp, 'Angel One', otpPromptOnPage(page));
+        // "OTP step still showing" = Angel's own step detector still says otp.
+        // The plain text check (otpPromptOnPage) never cleared: Angel's
+        // dashboard also contains the word "OTP", so a typed-in OTP made the
+        // login wait the full 5 minutes (2026-12-17).
+        const raw = await otpOrManual(page, fetchOtp, 'Angel One', {
+          isVisible: async () => (await detectStep(page).catch(() => 'unknown' as LoginStep)) === 'otp',
+        });
         if (raw === null) typedInBrowser = true;
         otp = (raw || '').replace(/\D/g, '').slice(-6);
       } catch (e: any) {
