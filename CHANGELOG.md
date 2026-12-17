@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.26
+
+- ICICI (and the other banks on the shared flow: HDFC, Axis, BoB, PNB): login no longer returns before you finish the OTP / security step. On 17 Dec ICICI showed an OTP-type screen, no OTP box was found within 2 s, and the app went on 9 s later to look for the balance before login was done. It now waits up to 5 min for the dashboard: account words, with no password or OTP box on screen.
+- The balance read polls for 20 s (then opens Account Summary and polls 15 s) instead of one look after 3 s. When nothing is found, the log records one masked line describing the page.
+- Wide screens: the broker table no longer stretches across the whole row (max 780 px), so Funds, Portfolio, Positions and Updated stay together.
+
 ## 0.3.25
 
 - SBI: after the login form, the app now waits up to 5 min for whichever comes next instead of giving up after 30 s. An OTP step is an OTP-labelled box, a 6/8-digit box or single-digit boxes; the user types the OTP. The dashboard is detected separately. On 14 Dec the OTP screen matched none of the old selectors, so login stopped and the balance was read on the login page. Any unrecognised screen is logged once as a masked line describing it.

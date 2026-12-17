@@ -2359,6 +2359,9 @@ body {
 
 .account-section-brokers {
   width: 100%;
+  /* On wide screens the 1fr track stretched the broker columns across
+     ~1450px (owner's 2000px screenshot, 17 Dec). Keep them together. */
+  max-width: 780px;
 }
 
 .account-section-title {

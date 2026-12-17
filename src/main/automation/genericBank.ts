@@ -357,6 +357,61 @@ async function scrapeBalance(page: Page): Promise<string | null> {
   });
 }
 
+/** True once the page looks like a logged-in dashboard: account words, no
+ *  visible password box and no visible OTP-style box. */
+async function looksLoggedIn(page: Page): Promise<boolean> {
+  const state = await page.evaluate((otpSelectors) => {
+    const visible = (el: Element) => {
+      const input = el as HTMLInputElement;
+      const rect = input.getBoundingClientRect();
+      const style = window.getComputedStyle(input);
+      return rect.width > 0 && rect.height > 0 && style.display !== 'none'
+        && style.visibility !== 'hidden' && input.type !== 'hidden' && !input.disabled;
+    };
+    const text = (document.body as HTMLElement | null)?.innerText || '';
+    const hasPassword = Array.from(document.querySelectorAll('input[type="password"]')).some(visible);
+    const otpBoxes = otpSelectors
+      .flatMap((s: string) => Array.from(document.querySelectorAll(s)))
+      .filter(visible).length
+      + Array.from(document.querySelectorAll('input[maxlength="1"]')).filter(visible).length;
+    const words = /account\s+summary|available\s+balance|account\s+balance|operative\s+account|last\s+login|logout|log\s*out|sign\s*out/i.test(text);
+    return { hasPassword, otpBoxes, words };
+  }, GENERIC_OTP_SELECTORS).catch(() => null);
+  return !!state && state.words && !state.hasPassword && state.otpBoxes === 0;
+}
+
+/** Wait for the user to finish OTP / grid / CAPTCHA steps in the browser. */
+async function waitUntilLoggedIn(page: Page, config: RetailBankConfig, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  let logged = false;
+  const started = Date.now();
+  while (Date.now() < deadline) {
+    if (page.isClosed()) return false;
+    if (await looksLoggedIn(page)) return true;
+    if (!logged && Date.now() - started > 60_000) {
+      logged = true;
+      await logBankPage(page, config, 'waiting-for-login');
+    }
+    await page.waitForTimeout(1_000);
+  }
+  return false;
+}
+
+/** One masked line describing the page (inputs, buttons, short text), for
+ *  diagnosing a changed bank screen from the log. Digits are masked. */
+async function logBankPage(page: Page, config: RetailBankConfig, label: string): Promise<void> {
+  const info = await page.evaluate(() => {
+    const vis = (e: Element) => { const r = (e as HTMLElement).getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+    const mask = (t: string) => t.replace(/\d/g, '#').replace(/\s+/g, ' ').trim();
+    const inputs = Array.from(document.querySelectorAll<HTMLInputElement>('input')).filter(vis).slice(0, 15)
+      .map(i => `${i.type}/ml${i.maxLength}/${mask(i.getAttribute('aria-label') || i.placeholder || i.name || i.id || '').slice(0, 30)}`);
+    const buttons = Array.from(document.querySelectorAll<HTMLElement>('button, [role="button"], a'))
+      .filter(vis).map(b => mask(b.innerText || '').slice(0, 30)).filter(Boolean).slice(0, 25);
+    return { url: location.href.replace(/[?#].*$/, ''), inputs, buttons, text: mask(document.body?.innerText || '').slice(0, 400) };
+  }).catch(() => null);
+  if (info) console.log(`[${config.displayName}][${label}] url=${info.url} | inputs=${JSON.stringify(info.inputs)} | buttons=${JSON.stringify(info.buttons)} | text="${info.text}"`);
+}
+
 async function revealBalanceIfNeeded(page: Page, config: RetailBankConfig): Promise<void> {
   if (!config.balanceRevealSelectors?.length) return;
   const clicked = await clickFirst(page, config.balanceRevealSelectors, `${config.displayName} balance reveal`);
@@ -472,22 +527,50 @@ export function createRetailBankAdapter(config: RetailBankConfig): LoginAdapter 
         console.log(`[${config.displayName}] Post-login page detected.`);
       }
 
+      // 2026-12-17 (ICICI): an OTP-looking screen was seen, no OTP box was
+      // found within 2 s, and login returned after 9 s, so the balance was read
+      // before the user had finished. Wait for a real dashboard first.
+      if (!page.isClosed() && !(await looksLoggedIn(page))) {
+        console.log(`[${config.displayName}] Waiting for you to finish the OTP / security step in the browser (up to 5 min)…`);
+        if (await waitUntilLoggedIn(page, config, 300_000)) console.log(`[${config.displayName}] Logged in — dashboard detected.`);
+        else {
+          console.warn(`[${config.displayName}] Dashboard not detected after 5 min.`);
+          await logBankPage(page, config, 'login-not-detected');
+        }
+      }
+
       console.log(`[${config.displayName}] Browser remains open for IPO application.`);
     },
 
     async fetchBalance(page: Page): Promise<string | null> {
       try {
-        await page.waitForTimeout(3_000);
-        await revealBalanceIfNeeded(page, config);
-        let balance = await scrapeBalance(page);
+        // Dashboards load their account widgets late: poll instead of one look.
+        const poll = async (ms: number): Promise<string | null> => {
+          const until = Date.now() + ms;
+          let revealed = false;
+          while (Date.now() < until) {
+            const b = await scrapeBalance(page).catch(() => null);
+            if (b) return b;
+            if (!revealed && Date.now() + ms - until > 3_000) {
+              revealed = true;
+              await revealBalanceIfNeeded(page, config);
+            }
+            await page.waitForTimeout(1_000);
+          }
+          return null;
+        };
+        await page.waitForTimeout(2_000);
+        let balance = await poll(20_000);
         if (!balance && config.balanceNavSelectors?.length) {
           await clickFirst(page, config.balanceNavSelectors, config.displayName);
-          await page.waitForTimeout(2_500);
-          await revealBalanceIfNeeded(page, config);
-          balance = await scrapeBalance(page);
+          await page.waitForTimeout(2_000);
+          balance = await poll(15_000);
         }
         if (balance) console.log(`[${config.displayName}] Balance fetched:`, balance);
-        else console.log(`[${config.displayName}] Balance not found on current page.`);
+        else {
+          console.log(`[${config.displayName}] Balance not found on current page.`);
+          await logBankPage(page, config, 'balance-not-found');
+        }
         return balance;
       } catch (e: any) {
         console.warn(`[${config.displayName}] Balance fetch error:`, e?.message ?? e);
