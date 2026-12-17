@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.24
+
+- Angel One Save & Open now reads the figures. Angel's "Your Holding Details" file is password-protected, so the spreadsheet reader refused it. The app now unlocks its own copy with the member's saved details (PAN in capitals first, then client ID, login ID, date of birth formats, mobile), using `officecrypto-tool` (MIT). The Downloads copy is untouched. Passwords are never logged; the log says which detail worked, or that none did.
+- Each report download logs how many summaries and holdings were read.
+- The "Updated" time no longer gets cut ("69d a…"): it is 14 px, not 20 px bold. Below 1450 px wide, banks stack above brokers, so the broker table keeps all its columns (on a 1230 px window it was squeezed to ~430 px).
+
 ## 0.3.23
 
 - Angel One: when the OTP is typed in the browser (Gmail not connected), the login carries on at once instead of waiting 5 minutes. Angel's dashboard also mentions "OTP", so the old text check never saw the step end. It now uses Angel's own screen detection.

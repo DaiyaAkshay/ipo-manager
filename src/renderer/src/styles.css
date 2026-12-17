@@ -2340,7 +2340,7 @@ body {
   display: grid;
   /* Wide enough for two full amounts (e.g. SAV 1,79,561 + FD 10,08,858).
      Was 332px, which cut balances to "53,…" even on 1920px screens. */
-  grid-template-columns: 470px minmax(0, 1fr);
+  grid-template-columns: 440px minmax(0, 1fr);
   align-items: flex-start;
   gap: 8px;
   width: 100%;
@@ -2354,7 +2354,7 @@ body {
 }
 
 .account-section-banks {
-  width: 470px;
+  width: 440px;
 }
 
 .account-section-brokers {
@@ -2433,8 +2433,8 @@ body {
 }
 
 .bank-col-name { width: 96px; }
-.bank-col-balance { width: 300px; }
-.bank-col-updated { width: 74px; }
+.bank-col-balance { width: 250px; }
+.bank-col-updated { width: 94px; }
 
 .broker-col-name { width: 128px; }
 .broker-col-funds { width: 124px; }
@@ -2610,7 +2610,9 @@ body {
   font-size: 12px;
 }
 
-@media (max-width: 1100px) {
+/* Stack banks over brokers below 1450px: side by side, the broker table
+   (≈560px) got only ≈430px at 1230px (owner's screen at 125% scaling). */
+@media (max-width: 1450px) {
   .member {
     grid-template-columns: 14px minmax(0, 1fr) auto;
     grid-template-areas:
@@ -3403,3 +3405,8 @@ aside .dev-credit-links { flex-direction: row; flex-wrap: wrap; gap: 3px 10px; }
 aside .dev-credit { padding-top: 10px; padding-bottom: 12px; }
 /* AU IPO picker: wider for the balance column; open leftwards so it stays on screen */
 .au-ipo-member-dropdown { left: auto; right: 0; min-width: 320px; max-width: calc(100vw - 40px); }
+/* "Updated" time: small enough for "⏱ 218d ago" without cutting (owner
+   screenshot 2026-12-17 showed "69d a"). It was 20px bold, same as balances. */
+.account-time-cell { font-size: 14px; font-weight: 700; }
+/* The broker table scrolls sideways instead of hiding Positions/Updated. */
+.account-section-brokers .account-table-wrap { overflow-x: auto; }

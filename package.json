@@ -24,6 +24,7 @@
     "electron-updater": "^6.8.9",
     "googleapis": "^144.0.0",
     "keytar": "^7.9.0",
+    "officecrypto-tool": "^0.0.19",
     "playwright": "^1.48.0",
     "pngjs": "^7.0.0",
     "tesseract.js": "^7.0.0",

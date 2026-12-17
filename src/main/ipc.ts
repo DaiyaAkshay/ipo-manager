@@ -30,6 +30,7 @@ import { launchSession, closeAllBrowserSessions, purgeBrowserProfiles } from './
 import { importExcel } from './importer/excel';
 import { exportExcel } from './exporter/excel';
 import { parseAngelPortfolioReport } from './reports/angelWorkbook';
+import { passwordCandidates, unlockReportIfEncrypted } from './reports/unlock';
 import { parseDhanPortfolioReport } from './reports/dhanWorkbook';
 import { parseZerodhaPortfolioReport } from './reports/zerodhaWorkbook';
 import { listCachedIpoIssues, refreshIpoCatalog } from './ipo/catalog';
@@ -1543,25 +1544,54 @@ async function downloadBrokerPortfolioReportInner(memberId: number, brokerId: nu
     let parsedSummaryCount = 0;
     let parsedHoldingCount = 0;
 
-    const parsed = code === 'ZERODHA'
+    // Angel's holdings file is password-protected (PAN usually); unlock the
+    // app's copy with vault details before reading it.
+    let unlockNote = '';
+    try {
+      const memberRow = db.prepare('SELECT pan_enc, dob, mobile FROM members WHERE id = ?').get(memberId) as any;
+      const unlock = await unlockReportIfEncrypted(targetPath, passwordCandidates({
+        pan: await decryptField(memberRow?.pan_enc).catch(() => null),
+        dob: memberRow?.dob ?? null,
+        clientId: customerId,
+        userId: username,
+        mobile: account.broker_mobile || memberRow?.mobile || null,
+      }));
+      if (unlock.encrypted && unlock.unlocked) {
+        console.log(`[Reports] ${code} report was password-protected — unlocked with the member's ${unlock.kind}.`);
+        unlockNote = ` | unlocked with ${unlock.kind}`;
+      } else if (unlock.encrypted) {
+        console.warn(`[Reports] ${code} report is password-protected and none of ${unlock.tried} saved details opened it (PAN, client ID, date of birth, mobile). Figures not read.`);
+        unlockNote = ' | password-protected, not unlocked';
+      }
+    } catch (e: any) {
+      console.warn(`[Reports] Could not check ${code} report for a password:`, e?.message || e);
+    }
+
+    let parsed: ReturnType<typeof parseZerodhaPortfolioReport> | null = null;
+    try {
+      parsed = code === 'ZERODHA'
       ? parseZerodhaPortfolioReport(targetPath)
       : code === 'DHAN'
         ? parseDhanPortfolioReport(targetPath)
         : code === 'ANGEL'
           ? parseAngelPortfolioReport(targetPath)
         : null;
+    } catch (e: any) {
+      console.warn(`[Reports] ${code} report saved but could not be read:`, e?.message || e);
+    }
 
     if (parsed) {
       parsedSummaryCount = storeParsedBrokerPortfolioReport(db, reportId, parsed);
       parsedHoldingCount = parsed.holdings.length;
     }
+    console.log(`[Reports] ${code} report read: ${parsedSummaryCount} summar${parsedSummaryCount === 1 ? 'y' : 'ies'}, ${parsedHoldingCount} holding(s).`);
 
     auditInsert.run(
       memberId,
       'DOWNLOAD_BROKER_PORTFOLIO',
       code,
       'SUCCESS',
-      `${targetPath} | parsed summaries:${parsedSummaryCount} holdings:${parsedHoldingCount}`
+      `${targetPath} | parsed summaries:${parsedSummaryCount} holdings:${parsedHoldingCount}${unlockNote}`
         + (folderOpenError ? ` | folder open failed: ${folderOpenError}` : '')
     );
     return {
