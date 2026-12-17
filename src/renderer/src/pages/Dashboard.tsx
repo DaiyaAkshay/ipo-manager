@@ -17,6 +17,7 @@ import shoonyaLogo from '../assets/logos/shoonya.png';
 import fyersLogo from '../assets/logos/fyers.png';
 import growwLogo from '../assets/logos/groww.png';
 import { MarketIntelPage } from './MarketIntel';
+import { DevCredit } from '../components/DevCredit';
 
 // â"€â"€ Types â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
@@ -369,6 +370,27 @@ function latestBrokerPortfolio(
   return { value, updatedAt };
 }
 
+/**
+ * One staleness rule for banks and brokers: a figure older than this is shown
+ * greyed with an amber clock, so a total never quietly includes month-old data.
+ */
+const STALE_AFTER_DAYS = 3;
+function isStale(iso: string | null | undefined): boolean {
+  const t = parseDbTime(iso);
+  return Number.isFinite(t) && (Date.now() - t) / 86_400_000 > STALE_AFTER_DAYS;
+}
+
+function AgeCell({ iso }: { iso: string | null | undefined }) {
+  if (!iso) return <td className="account-time-cell">—</td>;
+  const stale = isStale(iso);
+  return (
+    <td className={`account-time-cell${stale ? ' is-stale' : ''}`}
+      title={stale ? `Older than ${STALE_AFTER_DAYS} days — refresh before relying on it` : undefined}>
+      {stale ? '⏱ ' : ''}{formatAge(iso)}
+    </td>
+  );
+}
+
 function formatAge(iso: string | null): string {
   if (!iso) return '';
   const parsed = parseDbTime(iso);
@@ -410,6 +432,17 @@ interface BalanceParts {
   withdrawable: number;
   outstanding: number;
 }
+
+/** Keyboard activation for clickable non-button elements (sidebar items). */
+function activateOnEnterOrSpace(e: React.KeyboardEvent<HTMLElement>) {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    e.currentTarget.click();
+  }
+}
+
+/** AU IPO picker: savings below this are flagged (≈ one mainboard lot). */
+const AU_IPO_LOW_BALANCE = 15_000;
 
 /** Banks whose accounts in this app are loan / overdraft accounts. */
 const LOAN_BANK_CODES = new Set(['KOTAK']);
@@ -540,6 +573,48 @@ function computeFamilyParts(memberList: Member[]): BalanceParts {
     });
     return acc;
   }, { savings: 0, deposit: 0, loan: false, withdrawable: 0, outstanding: 0 });
+}
+
+/**
+ * Totals chips: Savings · FD · Bank total · Holdings · Broker funds · Loan O/S ·
+ * Overall. "Bank total" is savings + FD only; "Overall" = bank total + holdings
+ * + broker funds − loan/overdraft outstanding (Kotak). Earlier the bank-only sum
+ * was labelled just "Total" and sat before Holdings, so it read as a grand total.
+ */
+function TotalsRow({ parts, broker, className = 'grand-total-row' }: {
+  parts: BalanceParts;
+  broker: { funds: number; holdings: number };
+  className?: string;
+}) {
+  const bankTotal = parts.savings + parts.deposit;
+  const overall = bankTotal + broker.holdings + broker.funds - parts.outstanding;
+  const anyBroker = broker.holdings > 0 || broker.funds !== 0;
+  if (bankTotal <= 0 && !anyBroker && parts.outstanding <= 0) return null;
+  return (
+    <div className={className}>
+      {parts.savings > 0 && (
+        <span className="grand-total-chip savings"><span className="chip-label">Savings</span>{formatTableAmount(parts.savings)}</span>
+      )}
+      {parts.deposit > 0 && (
+        <span className="grand-total-chip deposit"><span className="chip-label">FD</span>{formatTableAmount(parts.deposit)}</span>
+      )}
+      {parts.savings > 0 && parts.deposit > 0 && (
+        <span className="grand-total-chip total" title="Savings + FD (bank accounts only)"><span className="chip-label">Bank total</span>{formatTableAmount(bankTotal)}</span>
+      )}
+      {broker.holdings > 0 && (
+        <span className="grand-total-chip holdings" title="Equity holdings (latest portfolio value)"><span className="chip-label">Holdings</span>{formatTableAmount(broker.holdings)}</span>
+      )}
+      {broker.funds !== 0 && (
+        <span className="grand-total-chip funds" title="Free funds in broker accounts"><span className="chip-label">Broker funds</span>{formatTableAmount(broker.funds)}</span>
+      )}
+      {parts.outstanding > 0 && (
+        <span className="grand-total-chip outstanding" title="Loan / overdraft outstanding (Kotak) — subtracted from Overall"><span className="chip-label">Loan O/S</span>{formatTableAmount(parts.outstanding)}</span>
+      )}
+      {(anyBroker || parts.outstanding > 0) && (
+        <span className="grand-total-chip overall" title="Bank total + holdings + broker funds − loan outstanding"><span className="chip-label">Overall</span>{formatTableAmount(overall)}</span>
+      )}
+    </div>
+  );
 }
 
 /** Format a number in Indian Rupee notation: ₹2,08,141.37 */
@@ -733,6 +808,7 @@ export default function Dashboard() {
   const [toasts,        setToasts]        = useState<Toast[]>([]);
   const [modal,         setModal]         = useState<Modal>({ type: 'none' });
   const [familyName,      setFamilyName]      = useState('');
+  const [familyDeleteText, setFamilyDeleteText] = useState('');
   const [familyMinBalance, setFamilyMinBalance] = useState('');
   const [memberForm,    setMemberForm]    = useState<MemberForm>(emptyMemberForm());
   const [saving,        setSaving]        = useState(false);
@@ -1271,6 +1347,7 @@ export default function Dashboard() {
   function openEditFamily(f: Family) {
     setFamilyName(f.family_name);
     setFamilyMinBalance(f.min_balance ? String(f.min_balance) : '');
+    setFamilyDeleteText('');
     setModal({ type: 'edit-family', family: f });
   }
 
@@ -1292,13 +1369,15 @@ export default function Dashboard() {
     finally { setSaving(false); }
   }
 
+  /** Called only from the Edit Family popup after the name has been typed. */
   async function deleteFamily(id: number, name: string) {
-    if (!confirm(`Delete "${name}" and ALL its members? This cannot be undone.`)) return;
     try {
       await window.api.families.delete(id);
       setFamilies(f => f.filter(x => x.id !== id));
       if (selectedView === id) setSelectedView('all');
-      showToast('success', 'Family deleted');
+      setModal({ type: 'none' });
+      setFamilyDeleteText('');
+      showToast('success', `Family "${name}" deleted`);
     } catch (e: any) {
       showToast('error', `Could not delete ${name}: ${e?.message || e}`);
     }
@@ -3038,7 +3117,7 @@ export default function Dashboard() {
                   ) : visibleBanks.map(bank => {
                     const parts = parseBalanceParts(bank.balance, bank.bank_code);
                     return (
-                      <tr key={bank.id}>
+                      <tr key={bank.id} className={bank.balance && isStale(bank.balance_fetched_at) ? 'row-stale' : undefined}>
                         <td>
                           <button
                             className="account-name-button bank-name-button"
@@ -3093,7 +3172,7 @@ export default function Dashboard() {
                             <span className="account-empty-value">Not fetched</span>
                           )}
                         </td>
-                        <td className="account-time-cell">{bank.balance_fetched_at ? formatAge(bank.balance_fetched_at) : '—'}</td>
+                        <AgeCell iso={bank.balance_fetched_at} />
                       </tr>
                     );
                   })}
@@ -3134,7 +3213,7 @@ export default function Dashboard() {
                     const portfolioValue = latest.value;
                     const brokerUpdatedAt = latest.updatedAt;
                     return (
-                      <tr key={broker.id}>
+                      <tr key={broker.id} className={brokerUpdatedAt && isStale(brokerUpdatedAt) ? 'row-stale' : undefined}>
                         <td>
                           <button
                             className="account-name-button broker-name-button"
@@ -3188,9 +3267,10 @@ export default function Dashboard() {
                           </div>
                         </td>
                         <td className="account-number-cell positions">
-                          {bp.positions !== null ? formatTableAmount(bp.positions) : '—'}
+                          {/* No open positions → "—", not a big purple 0 */}
+                          {bp.positions !== null && bp.positions !== 0 ? formatTableAmount(bp.positions) : '—'}
                         </td>
-                        <td className="account-time-cell">{brokerUpdatedAt ? formatAge(brokerUpdatedAt) : '—'}</td>
+                        <AgeCell iso={brokerUpdatedAt} />
                       </tr>
                     );
                   })}
@@ -3289,6 +3369,10 @@ export default function Dashboard() {
           <div
             className={`nav-item ${selectedView === 'all' ? 'active' : ''}`}
             onClick={selectAll}
+            role="button"
+            tabIndex={0}
+            aria-current={selectedView === 'all' ? 'page' : undefined}
+            onKeyDown={activateOnEnterOrSpace}
           >
             <span className="nav-item-name">View All</span>
             <span className="nav-count">{totalMembers}</span>
@@ -3306,13 +3390,12 @@ export default function Dashboard() {
               onDrop={e => onFamilyDrop(e, f.id)}
             >
               <span className="drag-handle" title="Drag to reorder">::</span>
-              <span className="nav-item-name" onClick={() => selectFamily(f.id)}>{f.family_name}</span>
+              <span className="nav-item-name" role="button" tabIndex={0} aria-current={selectedView === f.id ? 'page' : undefined}
+                onClick={() => selectFamily(f.id)} onKeyDown={activateOnEnterOrSpace}>{f.family_name}</span>
               <span className="nav-count">{f.member_count}</span>
               <div className="nav-item-actions">
-                <button className="btn-icon" title="Edit family"
+                <button className="btn-icon" title="Edit family (rename, minimum balance, delete)"
                   onClick={e => { e.stopPropagation(); openEditFamily(f); }}>Edit</button>
-                <button className="btn-icon btn-icon-danger" title="Delete family"
-                  onClick={e => { e.stopPropagation(); deleteFamily(f.id, f.family_name); }}>X</button>
               </div>
             </div>
           ))}
@@ -3321,6 +3404,10 @@ export default function Dashboard() {
           <div
             className={`nav-item ${selectedView === 'market' ? 'active' : ''}`}
             onClick={() => setSelectedView('market')}
+            role="button"
+            tabIndex={0}
+            aria-current={selectedView === 'market' ? 'page' : undefined}
+            onKeyDown={activateOnEnterOrSpace}
             title="Open and upcoming IPOs with GMP and subscription, bonus/rights record dates, and shareholder-quota picks"
           >
             <span className="nav-item-name">Market Watch</span>
@@ -3328,6 +3415,10 @@ export default function Dashboard() {
           <div
             className={`nav-item ${selectedView === 'spreadsheet' ? 'active' : ''}`}
             onClick={() => setSelectedView('spreadsheet')}
+            role="button"
+            tabIndex={0}
+            aria-current={selectedView === 'spreadsheet' ? 'page' : undefined}
+            onKeyDown={activateOnEnterOrSpace}
             title="Every member's bank and broker balances in one sortable, filterable table"
           >
             <span className="nav-item-name">All Balances (table)</span>
@@ -3335,6 +3426,10 @@ export default function Dashboard() {
           <div
             className={`nav-item ${selectedView === 'holdings' ? 'active' : ''}`}
             onClick={() => setSelectedView('holdings')}
+            role="button"
+            tabIndex={0}
+            aria-current={selectedView === 'holdings' ? 'page' : undefined}
+            onKeyDown={activateOnEnterOrSpace}
             title="Equity holdings and broker funds per family, with tick boxes to choose what goes into the total"
           >
             <span className="nav-item-name">Holdings &amp; Funds</span>
@@ -3342,49 +3437,44 @@ export default function Dashboard() {
           <div
             className={`nav-item ${selectedView === 'recharge' ? 'active' : ''}`}
             onClick={() => setSelectedView('recharge')}
+            role="button"
+            tabIndex={0}
+            aria-current={selectedView === 'recharge' ? 'page' : undefined}
+            onKeyDown={activateOnEnterOrSpace}
           >
             <span className="nav-item-name">SIM Recharge Tracker</span>
           </div>
           <div
             className={`nav-item ${selectedView === 'totp' ? 'active' : ''}`}
             onClick={() => setSelectedView('totp')}
+            role="button"
+            tabIndex={0}
+            aria-current={selectedView === 'totp' ? 'page' : undefined}
+            onKeyDown={activateOnEnterOrSpace}
           >
             <span className="nav-item-name">Zerodha TOTP</span>
           </div>
-          <div className="nav-item" onClick={runImport}>
-            <span className="nav-item-name">Import Excel</span>
-            {busy === 'import' && <span className="nav-count">...</span>}
-          </div>
-          <div className="nav-item" onClick={runExport}>
-            <span className="nav-item-name">Export Excel</span>
-            {busy === 'export' && <span className="nav-count">...</span>}
-          </div>
-          <div className="nav-item" onClick={openChangeMasterPassword}>
-            <span className="nav-item-name">Change Master Password</span>
-          </div>
         </div>
 
-        {/* Developer credit — always visible at bottom */}
-        <div className="dev-credit">
-          <div className="dev-credit-label">Developed by</div>
-          <div className="dev-credit-name">CA Akshay Daiya</div>
-          <div className="dev-credit-links">
-            <a href="mailto:akshaybkn@gmail.com" className="dev-credit-link">
-              ✉ akshaybkn@gmail.com
-            </a>
-            <a
-              href="https://wa.me/919929089598"
-              target="_blank"
-              rel="noreferrer"
-              className="dev-credit-link"
-            >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" style={{ flexShrink: 0 }}>
-                <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
-              </svg>
-              +91 99290 89598
-            </a>
+        {/* One-off actions, kept apart from the pages above so they don't read
+            as places to go. Backup and Gmail status pills stay at the top. */}
+        <details className="sidebar-settings">
+          <summary>⚙ Settings &amp; data</summary>
+          <div className="sidebar-settings-list">
+            <button type="button" onClick={openBackupSettings}>Backup &amp; sync…</button>
+            <button type="button" onClick={configureGmailCredentials}>Gmail for OTPs…</button>
+            <button type="button" onClick={runImport} disabled={busy === 'import'}>
+              {busy === 'import' ? 'Importing…' : 'Import from Excel…'}
+            </button>
+            <button type="button" onClick={runExport} disabled={busy === 'export'}>
+              {busy === 'export' ? 'Exporting…' : 'Export to Excel…'}
+            </button>
+            <button type="button" onClick={openChangeMasterPassword}>Change master password…</button>
           </div>
-        </div>
+        </details>
+
+        {/* Developer credit — always visible at bottom */}
+        <DevCredit />
       </aside>
 
       {/* â"€â"€ Main panel â"€â"€ */}
@@ -3473,37 +3563,8 @@ export default function Dashboard() {
                 <div className="page-meta" style={{ marginTop: 4 }}>
                   {families.length} {families.length === 1 ? 'family' : 'families'} · {totalMembers} members
                 </div>
-                <div className="grand-total-row" style={{ marginTop: 10 }}>
-                  {grandParts.savings > 0 && (
-                    <span className="grand-total-chip savings">
-                      <span className="chip-label">Savings</span>
-                      {formatTableAmount(grandParts.savings)}
-                    </span>
-                  )}
-                  {grandParts.deposit > 0 && (
-                    <span className="grand-total-chip deposit">
-                      <span className="chip-label">FD</span>
-                      {formatTableAmount(grandParts.deposit)}
-                    </span>
-                  )}
-                  {grandParts.savings > 0 && grandParts.deposit > 0 && (
-                    <span className="grand-total-chip total">
-                      <span className="chip-label">Total</span>
-                      {formatTableAmount(grandParts.savings + grandParts.deposit)}
-                    </span>
-                  )}
-                  {grandBroker.holdings > 0 && (
-                    <span className="grand-total-chip holdings" title="Equity holdings across all families (Holdings & Funds lets you pick which)">
-                      <span className="chip-label">Holdings</span>
-                      {formatTableAmount(grandBroker.holdings)}
-                    </span>
-                  )}
-                  {grandBroker.funds !== 0 && (
-                    <span className="grand-total-chip funds" title="Free funds across all broker accounts">
-                      <span className="chip-label">Broker funds</span>
-                      {formatTableAmount(grandBroker.funds)}
-                    </span>
-                  )}
+                <TotalsRow parts={grandParts} broker={grandBroker} />
+                <div className="grand-total-row grand-actions-row">
                   <button
                     className={`btn-row${editMode ? ' active-edit-mode' : ''}`}
                     title={editMode ? 'Exit edit mode' : 'Edit families and members'}
@@ -3589,7 +3650,25 @@ export default function Dashboard() {
                                             });
                                           }}
                                         />
-                                        {m.full_name}
+                                        <span className="au-ipo-member-name">{m.full_name}</span>
+                                        {(() => {
+                                          // AU savings next to each name, so a member who can't cover a
+                                          // lot isn't picked blind. ₹15,000 ≈ a typical one-lot mainboard
+                                          // application; flagged, not blocked (they may top up first).
+                                          const au = m.banks.find(b => b.has_password && b.bank_code === 'AU');
+                                          if (!au?.balance) return <span className="au-ipo-member-bal muted">no balance</span>;
+                                          const sav = parseBalanceParts(au.balance, 'AU').savings;
+                                          const low = sav < AU_IPO_LOW_BALANCE;
+                                          return (
+                                            <span
+                                              className={`au-ipo-member-bal${low ? ' low' : ''}`}
+                                              title={low ? `Below ₹${formatTableAmount(AU_IPO_LOW_BALANCE)} — likely not enough for one lot` : 'AU savings balance'}
+                                            >
+                                              {formatTableAmount(sav)}
+                                              {au.balance_fetched_at ? ` · ${formatAge(au.balance_fetched_at)}` : ''}
+                                            </span>
+                                          );
+                                        })()}
                                       </label>
                                     ))}
                                   </div>
@@ -3642,7 +3721,7 @@ export default function Dashboard() {
               const familyBrokers = BROKERS.filter(code => memberList.some(m => m.brokers.some(b => b.has_password && b.broker_code === code)));
 
               // ── Balance Management computations ─────────────────────────────
-              const STALE_DAYS = 15;
+              const STALE_DAYS = STALE_AFTER_DAYS;
               const OK_BUFFER  = 5_000;
               const minLimit   = family.min_balance || 0;
 
@@ -3679,6 +3758,13 @@ export default function Dashboard() {
                 if (!r.fetchedAt) return false;
                 return (Date.now() - parseDbTime(r.fetchedAt)) / 86_400_000 > STALE_DAYS;
               });
+              const staleBrokerCount = memberList.reduce((n, m) => n + m.brokers.filter(b => {
+                if (!b.has_password) return false;
+                const bp = parseBrokerBalance(b.balance);
+                const at = latestBrokerPortfolio(bp.portfolio, b.balance_fetched_at, b.portfolio_value, b.portfolio_fetched_at).updatedAt;
+                return !!at && isStale(at);
+              }).length, 0);
+              const staleTotal = staleRows.length + staleBrokerCount;
 
               const diffLabel = diff === null ? null
                 : diff === 0 ? '0'
@@ -3734,10 +3820,12 @@ export default function Dashboard() {
                     {bmStatus === 'ok' && (
                       <span className="bm-pill bm-pill-ok">✓ OK{diffLabel ? ` · ${diffLabel}` : ''}</span>
                     )}
-                    {bmStatus === 'attention' && (
-                      <span className="bm-pill bm-pill-attention">
-                        {diff !== null && diff < 0 ? `⚠ Short ${formatTableAmount(-diff)}` : `⚠ Over ${diffLabel}`}
-                      </span>
+                    {/* Short = red; Over (more than the minimum) is not an alarm. */}
+                    {bmStatus === 'attention' && diff !== null && diff < 0 && (
+                      <span className="bm-pill bm-pill-attention">⚠ Short {formatTableAmount(-diff)}</span>
+                    )}
+                    {bmStatus === 'attention' && !(diff !== null && diff < 0) && (
+                      <span className="bm-pill bm-pill-over" title="Savings are above the family minimum">Over {diffLabel}</span>
                     )}
                     {bmStatus === 'nolimit' && (
                       <span className="bm-pill bm-pill-muted">No limit</span>
@@ -3745,8 +3833,11 @@ export default function Dashboard() {
                     {bmStatus === 'nodata' && (
                       <span className="bm-pill bm-pill-muted">No data</span>
                     )}
-                    {staleRows.length > 0 && bmStatus !== 'loading' && (
-                      <span className="bm-pill bm-pill-stale" title={`${staleRows.length} stale balance(s)`}>⏱ Stale</span>
+                    {staleTotal > 0 && bmStatus !== 'loading' && (
+                      <span className="bm-pill bm-pill-stale"
+                        title={`${staleRows.length} bank and ${staleBrokerCount} broker figure(s) older than ${STALE_AFTER_DAYS} days`}>
+                        ⏱ {staleTotal} stale
+                      </span>
                     )}
 
                     <div className="family-summary-actions" onClick={e => e.stopPropagation()}>
@@ -3759,7 +3850,6 @@ export default function Dashboard() {
                       />
                       {editMode && <button className="btn-row" onClick={() => openAddMember(family.id)}>+ Member</button>}
                       {editMode && <button className="btn-row" onClick={() => openEditFamily(family)}>Edit</button>}
-                      {editMode && <button className="btn-row danger" onClick={() => deleteFamily(family.id, family.family_name)}>✕</button>}
                     </div>
                   </div>
 
@@ -3884,28 +3974,23 @@ export default function Dashboard() {
                   <div className="page-meta" style={{ marginTop: 4 }}>
                     {sfMembers.length} members
                   </div>
-                  {(sfp.savings > 0 || sfp.deposit > 0) && (
-                    <div className="grand-total-row">
-                      {sfp.savings > 0 && (
-                        <span className="grand-total-chip savings">
-                          <span className="chip-label">Savings</span>
-                          {formatTableAmount(sfp.savings)}
-                        </span>
-                      )}
-                      {sfp.deposit > 0 && (
-                        <span className="grand-total-chip deposit">
-                          <span className="chip-label">FD</span>
-                          {formatTableAmount(sfp.deposit)}
-                        </span>
-                      )}
-                      {sfp.savings > 0 && sfp.deposit > 0 && (
-                        <span className="grand-total-chip total">
-                          <span className="chip-label">Total</span>
-                          {formatTableAmount(sfp.savings + sfp.deposit)}
-                        </span>
-                      )}
-                    </div>
-                  )}
+                  <TotalsRow parts={sfp} broker={computeFamilyBrokerMoney(sfMembers)} />
+                  {(() => {
+                    // Same minimum-balance check as View All: OK within
+                    // min…min+5,000, Short (red) below, Over (neutral) above.
+                    const min = selectedFamily.min_balance || 0;
+                    if (!min) return null;
+                    const diff = sfp.savings - min;
+                    const ok = diff >= 0 && diff <= 5_000;
+                    return (
+                      <div className="grand-total-row" style={{ marginTop: 8 }}>
+                        <span className="bm-pill bm-pill-muted">Min limit {formatTableAmount(min)}</span>
+                        {ok && <span className="bm-pill bm-pill-ok">✓ OK · +{formatTableAmount(diff)}</span>}
+                        {diff < 0 && <span className="bm-pill bm-pill-attention">⚠ Short {formatTableAmount(-diff)}</span>}
+                        {diff > 5_000 && <span className="bm-pill bm-pill-over">Over +{formatTableAmount(diff)}</span>}
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div className="page-head-actions">
                   <FamilyBulkButtons
@@ -3914,10 +3999,6 @@ export default function Dashboard() {
                     familyBrokers={familyBrokers}
                   />
                   <button className="btn btn-ghost" onClick={() => openEditFamily(selectedFamily)}>Edit</button>
-                  <button className="btn btn-ghost btn-danger-ghost"
-                    onClick={() => deleteFamily(selectedFamily.id, selectedFamily.family_name)}>
-                    Delete
-                  </button>
                   <button className="btn" onClick={() => openAddMember(selectedFamily.id)}>+ Add Member</button>
                 </div>
               </div>
@@ -5020,6 +5101,26 @@ export default function Dashboard() {
                       </div>
                     )}
                   </div>
+                  {modal.type === 'edit-family' && (() => {
+                    const fam = (modal as any).family as Family;
+                    const count = (members[fam.id] || []).length || fam.member_count;
+                    const matches = familyDeleteText.trim() === fam.family_name.trim();
+                    return (
+                      <div className="danger-zone">
+                        <div className="danger-zone-title">Delete family</div>
+                        <div className="danger-zone-text">
+                          Deletes <b>{fam.family_name}</b> and its {count} member{count === 1 ? '' : 's'} with all saved
+                          logins and documents. This cannot be undone. Type the family name to confirm.
+                        </div>
+                        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                          <input value={familyDeleteText} onChange={e => setFamilyDeleteText(e.target.value)}
+                            placeholder={fam.family_name} style={{ flex: 1 }} aria-label="Type the family name to confirm deletion" />
+                          <button className="btn btn-danger" disabled={!matches}
+                            onClick={() => void deleteFamily(fam.id, fam.family_name)}>Delete</button>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
                 <div className="modal-foot">
                   <button className="btn btn-ghost" onClick={() => setModal({ type: 'none' })}>Cancel</button>
@@ -5900,14 +6001,22 @@ function HoldingsFundsView({ families, members }: { families: Family[]; members:
 
   const rows = families.map(f => {
     const list = members[f.id] || [];
-    const memberRows = list.map(m => ({ member: m, money: computeMemberBrokerMoney(m) }))
-      .filter(r => r.money.byBroker.length > 0);
+    // Bank side per member: savings + FD − loan/overdraft outstanding (Kotak).
+    const memberRows = list.map(m => {
+      const bp = computeFamilyParts([m]);
+      return { member: m, money: computeMemberBrokerMoney(m), bank: bp.savings + bp.deposit - bp.outstanding };
+    }).filter(r => r.money.byBroker.length > 0 || r.member.banks.some(b => b.has_password));
     const familyIncluded = !excludedFamilies.has(f.id);
     const included = memberRows.filter(r => familyIncluded && !excludedMembers.has(r.member.id));
-    const sum = (rs: typeof memberRows) => rs.reduce((a, r) => ({ funds: a.funds + r.money.funds, holdings: a.holdings + r.money.holdings }), { funds: 0, holdings: 0 });
+    const sum = (rs: typeof memberRows) => rs.reduce(
+      (a, r) => ({ funds: a.funds + r.money.funds, holdings: a.holdings + r.money.holdings, bank: a.bank + r.bank }),
+      { funds: 0, holdings: 0, bank: 0 });
     return { family: f, memberRows, familyIncluded, all: sum(memberRows), selected: sum(included), includedCount: included.length };
   });
-  const grand = rows.reduce((a, r) => ({ funds: a.funds + r.selected.funds, holdings: a.holdings + r.selected.holdings, members: a.members + r.includedCount }), { funds: 0, holdings: 0, members: 0 });
+  const grand = rows.reduce((a, r) => ({
+    funds: a.funds + r.selected.funds, holdings: a.holdings + r.selected.holdings,
+    bank: a.bank + r.selected.bank, members: a.members + r.includedCount,
+  }), { funds: 0, holdings: 0, bank: 0, members: 0 });
   const loading = families.some(f => !members[f.id]);
 
   const money = (v: number | null | undefined) => (v === null || v === undefined ? '—' : formatTableAmount(v));
@@ -5937,13 +6046,14 @@ function HoldingsFundsView({ families, members }: { families: Family[]; members:
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 18 }}>
         {tile('Equity holdings', grand.holdings)}
         {tile('Broker funds', grand.funds)}
-        {tile('Total', grand.holdings + grand.funds, 'var(--accent)')}
+        {tile('Holdings + funds', grand.holdings + grand.funds)}
+        {tile('Net worth', grand.bank + grand.holdings + grand.funds, 'var(--accent)')}
       </div>
 
       <div style={{ background: 'var(--bg-1)', border: '1px solid var(--line)', borderRadius: 8, overflow: 'hidden' }}>
         <table className="hf-table">
           <thead>
-            <tr><th style={{ width: 36 }} /><th>Family / member</th><th>Brokers</th><th className="num">Holdings</th><th className="num">Broker funds</th><th className="num">Total</th></tr>
+            <tr><th style={{ width: 36 }} /><th>Family / member</th><th>Brokers</th><th className="num">Holdings</th><th className="num">Broker funds</th><th className="num" title="Savings + FD − loan outstanding">Bank (net)</th><th className="num">Net worth</th></tr>
           </thead>
           <tbody>
             {rows.map(r => {
@@ -5955,14 +6065,22 @@ function HoldingsFundsView({ families, members }: { families: Family[]; members:
                     <td>
                       <button className="hf-expand" onClick={() => toggleOpen(r.family.id)}>{open ? '▾' : '▸'}</button>
                       <b>{r.family.family_name}</b>
-                      <span className="hf-sub"> · {r.memberRows.length} with broker accounts</span>
+                      <span className="hf-sub"> · {r.memberRows.length} member{r.memberRows.length === 1 ? '' : 's'}</span>
                     </td>
                     <td className="hf-sub">{r.includedCount < r.memberRows.length && r.familyIncluded ? `${r.includedCount} of ${r.memberRows.length} ticked` : ''}</td>
-                    <td className="num">{money((r.familyIncluded ? r.selected : r.all).holdings)}</td>
-                    <td className="num">{money((r.familyIncluded ? r.selected : r.all).funds)}</td>
-                    <td className="num"><b>{money((r.familyIncluded ? r.selected : r.all).holdings + (r.familyIncluded ? r.selected : r.all).funds)}</b></td>
+                    {(() => {
+                      const v = r.familyIncluded ? r.selected : r.all;
+                      return (
+                        <>
+                          <td className="num">{money(v.holdings)}</td>
+                          <td className="num">{money(v.funds)}</td>
+                          <td className="num">{money(v.bank)}</td>
+                          <td className="num"><b>{money(v.bank + v.holdings + v.funds)}</b></td>
+                        </>
+                      );
+                    })()}
                   </tr>
-                  {open && r.memberRows.map(({ member, money: mm }) => {
+                  {open && r.memberRows.map(({ member, money: mm, bank }) => {
                     const memberIncluded = r.familyIncluded && !excludedMembers.has(member.id);
                     return (
                       <tr key={member.id} className={`hf-member${memberIncluded ? '' : ' hf-excluded'}`}>
@@ -5973,7 +6091,8 @@ function HoldingsFundsView({ families, members }: { families: Family[]; members:
                         </td>
                         <td className="num">{money(mm.holdings)}</td>
                         <td className="num">{money(mm.funds)}</td>
-                        <td className="num">{money(mm.holdings + mm.funds)}</td>
+                        <td className="num">{money(bank)}</td>
+                        <td className="num">{money(bank + mm.holdings + mm.funds)}</td>
                       </tr>
                     );
                   })}
@@ -5981,14 +6100,16 @@ function HoldingsFundsView({ families, members }: { families: Family[]; members:
               );
             })}
             {rows.length === 0 && (
-              <tr><td colSpan={6} className="hf-sub" style={{ padding: 16 }}>No families yet.</td></tr>
+              <tr><td colSpan={7} className="hf-sub" style={{ padding: 16 }}>No families yet.</td></tr>
             )}
           </tbody>
         </table>
       </div>
       <div className="hf-sub" style={{ marginTop: 8 }}>
         Holdings = latest portfolio value (downloaded report or last balance fetch, whichever is newer). Broker funds = the
-        Funds figure from the last balance fetch. Per broker: holdings / funds. Refresh brokers on the main dashboard to update.
+        Funds figure from the last balance fetch. Bank (net) = savings + FD − loan/overdraft outstanding (Kotak's available
+        limit is not counted). Net worth = bank (net) + holdings + broker funds. Per broker: holdings / funds. Refresh on the
+        main dashboard to update.
       </div>
     </div>
   );
@@ -6112,7 +6233,7 @@ function SpreadsheetView({
     <>
       <div className="page-head">
         <div>
-          <div className="page-title">Spreadsheet</div>
+          <div className="page-title">All Balances</div>
           <div className="page-meta" style={{ marginTop: 4 }}>
             {rows.length} members · ₹{formatTableAmount(grandSavings)} savings · ₹{formatTableAmount(grandDeposit)} FD
           </div>
@@ -6150,7 +6271,7 @@ function SpreadsheetView({
               ))}
               <th onClick={() => toggleSort('savings')} className="num">Savings{sortIndicator('savings')}</th>
               <th onClick={() => toggleSort('deposit')} className="num">FD{sortIndicator('deposit')}</th>
-              <th onClick={() => toggleSort('total')} className="num">Total{sortIndicator('total')}</th>
+              <th onClick={() => toggleSort('total')} className="num" title="Savings + FD (bank accounts only)">Bank total{sortIndicator('total')}</th>
             </tr>
           </thead>
           <tbody>

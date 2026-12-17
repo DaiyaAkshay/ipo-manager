@@ -37,7 +37,8 @@ function createWindow(): void {
   // top-level navigation to a different URL, so a compromised renderer can't
   // load an attacker page that would inherit the privileged preload bridge.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//i.test(url)) void shell.openExternal(url);
+    // https pages and mailto: (the developer-credit email link) go to the OS.
+    if (/^https:\/\//i.test(url) || /^mailto:[^\s]+$/i.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
   mainWindow.webContents.on('will-navigate', (event, url) => {

@@ -88,7 +88,7 @@ input, textarea { user-select: text; }
   background: var(--bg-3);
   color: var(--text-1);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   border-radius: 3px;
@@ -400,7 +400,7 @@ input, textarea { user-select: text; }
   padding: 1px;
 }
 .thumb-fallback {
-  font-size: 8px;
+  font-size: 11px;
   letter-spacing: 0.02em;
   font-weight: 700;
   line-height: 1;
@@ -447,7 +447,7 @@ input, textarea { user-select: text; }
 
 .brand-sub {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-2);
@@ -463,7 +463,7 @@ input, textarea { user-select: text; }
   border: 1px solid var(--line);
   color: var(--text-1);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   padding: 2px 7px;
@@ -495,7 +495,7 @@ input, textarea { user-select: text; }
   border-radius: 999px;
   padding: 6px 10px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
@@ -545,7 +545,7 @@ input, textarea { user-select: text; }
   border-radius: 999px;
   padding: 6px 10px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
@@ -564,7 +564,7 @@ input, textarea { user-select: text; }
 .nav-section {
   padding: 16px 24px 6px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-3);
@@ -578,7 +578,7 @@ input, textarea { user-select: text; }
 }
 .nav-section-label {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-3);
@@ -875,7 +875,7 @@ input, textarea { user-select: text; }
 .family-bulk-actions.compact .btn-bulk {
   min-height: 28px;
   padding: 5px 9px;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .family-members-panel {
@@ -917,7 +917,7 @@ input, textarea { user-select: text; }
 
 /* Chip label ("Savings" / "FD" / "Total") */
 .chip-label {
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 400;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -968,7 +968,7 @@ input, textarea { user-select: text; }
 .member-bulk-actions.compact .btn-bulk {
   min-height: 26px;
   padding: 4px 8px;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .member-name {
@@ -988,7 +988,7 @@ input, textarea { user-select: text; }
   display: inline-block;
   padding: 2px 7px;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   background: var(--bg-3);
   color: var(--text-1);
@@ -1096,7 +1096,7 @@ input, textarea { user-select: text; }
   justify-content: center;
   padding: 4px 8px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -1161,7 +1161,7 @@ input, textarea { user-select: text; }
 }
 .bal-chip-prefix {
   font-weight: 500;
-  font-size: 10px;
+  font-size: 11px;
   opacity: 0.72;
   margin-right: 5px;
   text-transform: uppercase;
@@ -1179,7 +1179,7 @@ input, textarea { user-select: text; }
 
 .bank-balance-age {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-3);
   letter-spacing: 0.03em;
   white-space: nowrap;
@@ -1354,7 +1354,7 @@ input, textarea { user-select: text; }
 
 .form-section {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--accent-dim);
@@ -1376,7 +1376,7 @@ input, textarea { user-select: text; }
 
 .form-field label {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-2);
@@ -1471,7 +1471,7 @@ input, textarea { user-select: text; }
 
 .document-card-format {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-3);
   white-space: nowrap;
 }
@@ -1606,7 +1606,7 @@ input, textarea { user-select: text; }
 .bm-strip-spacer { flex: 1; }
 
 .bm-strip-label {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-2);
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -1685,7 +1685,7 @@ input, textarea { user-select: text; }
 
 .bm-badge {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -1716,7 +1716,7 @@ input, textarea { user-select: text; }
 
 .bm-metric-label {
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-3);
@@ -1736,7 +1736,7 @@ input, textarea { user-select: text; }
 
 .bm-metric-hint {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-3);
   margin-top: 4px;
   letter-spacing: 0.02em;
@@ -1753,7 +1753,7 @@ input, textarea { user-select: text; }
   padding: 9px 20px;
   text-align: left;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-3);
@@ -1775,7 +1775,7 @@ input, textarea { user-select: text; }
 
 .bm-bank-pill {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
   padding: 2px 7px;
@@ -1839,7 +1839,7 @@ input, textarea { user-select: text; }
 }
 
 .dev-credit-label {
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--text-3);
@@ -1866,7 +1866,7 @@ input, textarea { user-select: text; }
   gap: 6px;
   color: var(--text-3);
   text-decoration: none;
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.03em;
   transition: color 120ms;
   line-height: 1.4;
@@ -1922,7 +1922,7 @@ body {
 .gmail-status-pill,
 .gmail-status-action {
   padding: 4px 8px;
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.05em;
 }
 .nav-section,
@@ -1967,7 +1967,7 @@ body {
 }
 .btn-row {
   padding: 3px 7px;
-  font-size: 10px;
+  font-size: 11px;
 }
 .btn-bank,
 .btn-broker {
@@ -1988,14 +1988,14 @@ body {
 .btn-bulk {
   min-height: 24px;
   padding: 3px 7px;
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.03em;
 }
 .family-bulk-actions.compact .btn-bulk,
 .member-bulk-actions.compact .btn-bulk {
   min-height: 22px;
   padding: 3px 6px;
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .thumb {
@@ -2017,7 +2017,7 @@ body {
   font-weight: 700;
 }
 .family-summary-count {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--text-1);
 }
 .family-summary-actions {
@@ -2029,7 +2029,7 @@ body {
   padding: 4px 9px;
 }
 .bm-pill {
-  font-size: 10px;
+  font-size: 11px;
   padding: 2px 7px;
 }
 .bm-pill-muted {
@@ -2041,7 +2041,7 @@ body {
 }
 .bm-strip-item { padding: 0 6px; }
 .bm-strip-label {
-  font-size: 9px;
+  font-size: 11px;
   color: var(--text-1);
 }
 .bm-strip-value { font-size: 18px; }
@@ -2075,7 +2075,7 @@ body {
   font-weight: 700;
 }
 .member-tag {
-  font-size: 8px;
+  font-size: 11px;
   letter-spacing: 0.05em;
 }
 .member-meta {
@@ -2106,7 +2106,7 @@ body {
 }
 .broker-report-btn {
   padding: 3px 6px;
-  font-size: 9px;
+  font-size: 11px;
 }
 .broker-report-actions {
   gap: 3px;
@@ -2131,7 +2131,7 @@ body {
   letter-spacing: 0;
 }
 .bal-chip-prefix {
-  font-size: 9px;
+  font-size: 11px;
   margin-right: 4px;
   opacity: 0.82;
 }
@@ -2235,7 +2235,7 @@ body {
 
 .account-metric-key {
   font-family: var(--mono);
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -2338,7 +2338,9 @@ body {
 .account-sections {
   grid-area: accounts;
   display: grid;
-  grid-template-columns: 332px minmax(0, 1fr);
+  /* Wide enough for two full amounts (e.g. SAV 1,79,561 + FD 10,08,858).
+     Was 332px, which cut balances to "53,…" even on 1920px screens. */
+  grid-template-columns: 470px minmax(0, 1fr);
   align-items: flex-start;
   gap: 8px;
   width: 100%;
@@ -2352,7 +2354,7 @@ body {
 }
 
 .account-section-banks {
-  width: 332px;
+  width: 470px;
 }
 
 .account-section-brokers {
@@ -2362,7 +2364,7 @@ body {
 .account-section-title {
   margin-bottom: 4px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -2407,7 +2409,7 @@ body {
   background: rgba(255,255,255,0.045);
   border-bottom: 1px solid rgba(255,255,255,0.08);
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-align: left;
@@ -2431,8 +2433,8 @@ body {
 }
 
 .bank-col-name { width: 96px; }
-.bank-col-balance { width: 170px; }
-.bank-col-updated { width: 66px; }
+.bank-col-balance { width: 300px; }
+.bank-col-updated { width: 74px; }
 
 .broker-col-name { width: 128px; }
 .broker-col-funds { width: 124px; }
@@ -2449,7 +2451,7 @@ body {
   padding: 1px 5px;
   border-radius: 5px;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -2499,8 +2501,9 @@ body {
 
 .account-inline-metrics {
   display: flex;
+  flex-wrap: wrap;          /* wrap to a second line rather than cut an amount */
   align-items: center;
-  gap: 4px;
+  gap: 2px 10px;
   min-width: 0;
   white-space: nowrap;
 }
@@ -2516,7 +2519,7 @@ body {
 }
 
 .account-inline-metric span {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -2524,9 +2527,7 @@ body {
 }
 
 .account-inline-metric strong {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: max-content;   /* never truncate a balance */
 }
 
 .account-inline-metric.savings strong {
@@ -2586,7 +2587,7 @@ body {
   width: auto;
   min-height: 17px;
   padding: 1px 4px;
-  font-size: 8px;
+  font-size: 11px;
 }
 
 .account-time-cell {
@@ -2617,13 +2618,24 @@ body {
       ". accounts row";
   }
 
+  /* Stack banks over brokers. Was `max-content`, which with the 100%-wide
+     tables inside resolved to an ~800,000px column (sizing loop). */
   .account-sections {
-    grid-template-columns: max-content;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .account-section-banks,
+  .account-section-banks {
+    width: 100%;
+    max-width: 520px;
+  }
+
   .account-section-brokers {
-    width: max-content;
+    width: 100%;
+  }
+
+  .account-section-banks .account-table-wrap,
+  .account-section-brokers .account-table-wrap {
+    overflow-x: auto;
   }
 }
 
@@ -2662,7 +2674,7 @@ body {
 
 .portfolio-summary-label {
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-2);
@@ -2723,7 +2735,7 @@ body {
   border-bottom: 1px solid var(--line);
   text-align: left;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-2);
@@ -3269,7 +3281,7 @@ body {
   border-bottom: 1px solid var(--line);
   padding: 8px 10px;
   text-align: left;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -3312,3 +3324,82 @@ body {
 .family-summary-row { flex-wrap: wrap; row-gap: 6px; }
 .family-summary-name { flex: 1 1 140px; min-width: 120px; }
 .grand-total-chip.holdings, .grand-total-chip.funds { border-color: var(--broker); }
+/* ── UI audit 2026-12-17 ───────────────────────────────────────────────── */
+
+/* Item 2: totals row — Bank total vs Overall */
+.grand-total-chip.total { color: var(--text-1); background: transparent; border-color: var(--line-2); }
+.grand-total-chip.outstanding { color: var(--danger); background: rgba(217,119,87,0.08); border-color: rgba(217,119,87,0.28); }
+.grand-total-chip.overall { color: var(--accent); background: rgba(212,165,116,0.12); border-color: rgba(212,165,116,0.45); }
+.grand-actions-row { margin-top: 8px; }
+
+/* Item 8: family rows — figures on one line, actions on their own line */
+.family-summary-actions {
+  flex-basis: 100%;
+  order: 99;
+  justify-content: flex-start;
+  margin-left: 26px;
+}
+
+/* Item 3: stale figures (older than 3 days) */
+.account-time-cell.is-stale { color: var(--warn) !important; }
+.account-table tr.row-stale .account-inline-metric strong,
+.account-table tr.row-stale .account-number-cell { opacity: 0.5; }
+
+/* Item 4: delete family lives in Edit Family, behind typing the name */
+.danger-zone {
+  margin-top: 22px;
+  padding: 12px 14px;
+  border: 1px solid rgba(217,119,87,0.35);
+  border-radius: var(--radius);
+  background: rgba(217,119,87,0.05);
+}
+.danger-zone-title { font-weight: 600; color: var(--danger); margin-bottom: 4px; }
+.danger-zone-text { font-size: 12px; color: var(--text-1); line-height: 1.5; }
+.danger-zone input {
+  padding: 8px 10px; background: var(--bg-0); border: 1px solid var(--line);
+  border-radius: var(--radius); color: var(--text-0); font-family: var(--mono);
+}
+.btn.btn-danger { background: var(--danger); color: #1a1a1a; border-color: var(--danger); }
+.btn.btn-danger:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* Item 7: settings group at the foot of the sidebar */
+.sidebar-settings { margin: 8px 12px 4px; border-top: 1px solid var(--line); padding-top: 8px; }
+.sidebar-settings summary { cursor: pointer; font-size: 12px; color: var(--text-1); padding: 6px 4px; list-style: none; }
+.sidebar-settings summary::-webkit-details-marker { display: none; }
+.sidebar-settings[open] summary { color: var(--text-0); }
+.sidebar-settings-list { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 6px 10px; }
+.sidebar-settings-list button {
+  text-align: left; background: none; border: none; color: var(--text-1);
+  font-size: 12px; padding: 5px 6px; border-radius: 4px; cursor: pointer;
+}
+.sidebar-settings-list button:hover:not(:disabled) { background: var(--bg-3); color: var(--text-0); }
+.sidebar-settings-list button:disabled { opacity: 0.5; cursor: default; }
+
+/* Item 9: "Over" the family minimum is neutral, not an alarm */
+.bm-pill-over { color: var(--text-1); background: rgba(255,255,255,0.04); border-color: var(--line-2); }
+
+/* Item 10: AU IPO picker — balance next to each member */
+.au-ipo-member-name { flex: 1; }
+.au-ipo-member-bal { margin-left: auto; padding-left: 10px; font-family: var(--mono); font-size: 11px; color: var(--success); white-space: nowrap; }
+.au-ipo-member-bal.low { color: var(--warn); }
+.au-ipo-member-bal.muted { color: var(--text-3); }
+/* Item 13: unlock screen — show/hide, caps lock, credit under the card */
+.unlock { flex-direction: column; gap: 20px; }
+.unlock-pass { position: relative; }
+.unlock-pass input { padding-right: 64px; }
+.unlock-eye {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  background: none; border: none; color: var(--text-2); font-size: 12px; cursor: pointer; padding: 4px 6px;
+}
+.unlock-eye:hover { color: var(--text-0); }
+.unlock-caps { margin-top: 6px; font-size: 12px; color: var(--warn); }
+.dev-credit-compact { border-top: none; text-align: center; padding: 0; }
+.dev-credit-compact .dev-credit-links { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 4px 14px; }
+/* Item 15: visible keyboard focus on sidebar items */
+.nav-item:focus-visible, .nav-item-name:focus-visible, .sidebar-settings summary:focus-visible,
+.sidebar-settings-list button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+/* Sidebar credit: 5 links on wrapping lines so the page list keeps its room */
+aside .dev-credit-links { flex-direction: row; flex-wrap: wrap; gap: 3px 10px; }
+aside .dev-credit { padding-top: 10px; padding-bottom: 12px; }
+/* AU IPO picker: wider for the balance column; open leftwards so it stays on screen */
+.au-ipo-member-dropdown { left: auto; right: 0; min-width: 320px; max-width: calc(100vw - 40px); }

@@ -1,4 +1,5 @@
 ﻿import { useState } from 'react';
+import { DevCredit } from '../components/DevCredit';
 
 interface Props {
   firstTime: boolean;
@@ -11,6 +12,9 @@ export default function Unlock({ firstTime, onUnlocked }: Props) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [issues, setIssues] = useState<string[]>([]);
+  const [show, setShow] = useState(false);
+  const [capsOn, setCapsOn] = useState(false);
+  const trackCaps = (e: React.KeyboardEvent) => setCapsOn(e.getModifierState?.('CapsLock') ?? false);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -51,23 +55,34 @@ export default function Unlock({ firstTime, onUnlocked }: Props) {
 
         <div className="field">
           <label>Master password</label>
-          <input
-            type="password"
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            autoFocus
-            spellCheck={false}
-            autoComplete="current-password"
-          />
+          <div className="unlock-pass">
+            <input
+              type={show ? 'text' : 'password'}
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              onKeyDown={trackCaps}
+              onKeyUp={trackCaps}
+              autoFocus
+              spellCheck={false}
+              autoComplete="current-password"
+            />
+            <button type="button" className="unlock-eye" onClick={() => setShow(s => !s)}
+              aria-label={show ? 'Hide password' : 'Show password'} title={show ? 'Hide password' : 'Show password'}>
+              {show ? 'Hide' : 'Show'}
+            </button>
+          </div>
+          {capsOn && <div className="unlock-caps">⇪ Caps Lock is on</div>}
         </div>
 
         {firstTime && (
           <div className="field">
             <label>Confirm</label>
             <input
-              type="password"
+              type={show ? 'text' : 'password'}
               value={confirm}
               onChange={e => setConfirm(e.target.value)}
+              onKeyDown={trackCaps}
+              onKeyUp={trackCaps}
               spellCheck={false}
               autoComplete="new-password"
             />
@@ -89,11 +104,12 @@ export default function Unlock({ firstTime, onUnlocked }: Props) {
         {firstTime && (
           <div className="unlock-warning">
             <strong>WRITE THIS PASSWORD ON PAPER.</strong> If you lose it, the vault
-            cannot be recovered. Anthropic, your OS, and this app have no
-            recovery mechanism - that&apos;s what makes the encryption real.
+            cannot be recovered — not by the developer, not by Windows, not by
+            this app. That&apos;s what makes the encryption real.
           </div>
         )}
       </form>
+      <DevCredit compact />
     </div>
   );
 }

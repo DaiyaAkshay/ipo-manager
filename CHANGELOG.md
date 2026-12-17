@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.22 — UI audit fixes
+
+- Bank balances are no longer cut off ("53,…"). The bank column is wider, amounts wrap instead of truncating, and the narrow layout (below 1100 px) no longer computes an ~800,000 px column.
+- Totals: "Total" is now **Bank total** (savings + FD), with a new **Overall** (bank total + holdings + broker funds − loan outstanding) and a **Loan O/S** chip. The family page shows the same row, plus the minimum-balance check.
+- Any bank or broker figure older than 3 days is greyed, with an amber ⏱ on its time. The family pill counts stale banks and brokers.
+- Deleting a family only happens inside **Edit family**, by typing its name. The red Delete button, the sidebar ✕ and the edit-mode ✕ are gone.
+- "Spreadsheet" is renamed **All Balances** to match the sidebar. Import/Export Excel, Change master password, Backup and Gmail move to a **⚙ Settings & data** group.
+- Family rows: figures on one line, actions on their own line. "Over" the minimum is neutral; only "Short" is red.
+- AU IPO picker shows each member's AU savings and age; balances under ₹15,000 (≈ one lot) are flagged amber.
+- Positions show "—" instead of 0.
+- Unlock screen: show/hide password, Caps Lock warning, developer credit. The sidebar credit now has LinkedIn and both websites, and the email link opens.
+- Minimum text size is 11 px (was 8–10 px in 45 places). Sidebar items work with Tab + Enter/Space.
+- Holdings & Funds: **Net worth** tile and **Bank (net)** column. Members with only bank accounts are listed too.
+
 ## 0.3.21
 
 - Dhan login: click the visible "Show login with Mobile". Dhan's QR-first login page also has a zero-size copy of that button for its phone layout, earlier in the page. The app picked that hidden one and waited 30 s ("Neither mobile field nor mobile-switch button appeared"). Checked live: the mobile box now appears at once.

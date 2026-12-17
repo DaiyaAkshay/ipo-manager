@@ -207,3 +207,18 @@ The owner asked to remove the Chrome button. `automation/manualChrome.ts`, the
 bot detection is unchanged: the automated window still logs in and fetches
 the balance. For anything after that, the owner uses their own Chrome. The
 app still does not try to evade the bank's detection.
+## 2026-12-17 — UI audit (0.3.22)
+
+The owner chose 15 of 16 audit points; masking PAN/Aadhaar in the member card
+was declined. The audit used a renderer harness with synthetic data at
+1024/1366/1920 px. Not done here: real-vault data and the Electron window
+itself.
+
+- "Overall" subtracts Kotak outstanding. It does not add Kotak's available
+  limit, which is credit, not money.
+- The stale threshold is 3 days for banks and brokers (was 15 days, banks
+  only).
+- The ₹15,000 AU IPO flag is an estimate of one mainboard lot. It only flags
+  and never blocks.
+- The narrow (<1100 px) layout had a pre-existing sizing loop
+  (`max-content` grid around 100%-wide tables); it is fixed as part of item 1.
