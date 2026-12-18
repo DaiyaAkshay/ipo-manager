@@ -6,10 +6,19 @@ import { clearVaultSessionSecrets, flushBackupOnExit, registerIpcHandlers } from
 import { hasOpenBrowserWindows, purgeBrowserProfiles } from './automation/browser';
 import { initAutoUpdater } from './updater';
 import { installConsoleMirror } from './logging';
+import { installUserTurnAlerts } from './userTurnAlerts';
 
 // Keep a (redacted) record of adapter / sync / Gmail diagnostics on disk —
 // in the installed app console output goes nowhere.
 installConsoleMirror();
+
+// Windows attributes notifications ("your turn" alerts) to the
+// AppUserModelID; it must match the installer's shortcut (package.json
+// build.appId) or toasts don't show. A dev run has no such shortcut, so it
+// uses electron.exe's path instead (as @electron-toolkit/utils does).
+if (process.platform === 'win32') {
+  app.setAppUserModelId(app.isPackaged ? 'private.ipomanager' : process.execPath);
+}
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -100,6 +109,7 @@ if (!app.requestSingleInstanceLock()) {
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   registerIpcHandlers(ipcMain);
+  installUserTurnAlerts();
   initAutoUpdater();
   createWindow();
   app.on('activate', () => {

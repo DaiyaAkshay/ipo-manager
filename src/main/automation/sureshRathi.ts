@@ -1,5 +1,6 @@
 import { Page } from 'playwright';
 import { LoginAdapter, LoginCredentials } from './browser';
+import { notifyUserTurn } from './manualStep';
 
 // Suresh Rathi Securities uses the Meon white-label ASBA/IPO portal for online
 // IPO applications. This is the IPO-specific login (not the mSauda trading
@@ -49,6 +50,14 @@ export const sureshRathiAdapter: LoginAdapter = {
     } catch { /* user completes manually */ }
 
     console.log('[Suresh Rathi] Credentials filled where possible. Complete OTP/CAPTCHA and login manually.');
+    // The rest of this login is the user's. (A bulk refresh closes this window
+    // straight away; userTurnAlerts.ts drops alerts for pages closed that fast.)
+    notifyUserTurn({
+      label: 'Suresh Rathi',
+      title: 'Finish logging in',
+      message: 'Type the OTP / CAPTCHA and log in in the Suresh Rathi window.',
+      page,
+    });
     console.log('[Suresh Rathi] Browser remains open for the IPO application.');
   },
 };

@@ -108,7 +108,7 @@ export function MarketIntelPage() {
     <button
       className="btn-row"
       onClick={() => setTab(id)}
-      style={tab === id ? { background: 'var(--accent)', color: '#1a1a1a', borderColor: 'var(--accent)' } : undefined}
+      style={tab === id ? { background: 'var(--accent)', color: 'var(--on-solid)', borderColor: 'var(--accent)' } : undefined}
     >
       {label}{badge ? ` (${badge})` : ''}
     </button>

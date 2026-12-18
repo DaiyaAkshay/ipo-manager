@@ -21,7 +21,7 @@
  */
 
 import { Locator, Page } from 'playwright';
-import { otpOrManual } from './manualStep';
+import { notifyUserTurn, otpOrManual } from './manualStep';
 import { gotoFirstReachable, LoginAdapter, LoginCredentials } from './browser';
 
 const LOGIN_URLS = ['https://yesonline.yes.bank.in/', 'https://netbanking.yesbank.in/'];
@@ -103,6 +103,12 @@ export const yesBankAdapter: LoginAdapter = {
       console.log('[YES Bank] ✓ Login button clicked');
     } catch {
       console.warn('[YES Bank] Could not click login button — try pressing Enter manually.');
+      notifyUserTurn({
+        label: 'YES Bank',
+        title: 'Click Login',
+        message: 'Click LOGIN (or press Enter) in the YES Bank window. The app continues automatically.',
+        page,
+      });
     }
 
     // ── Wait for OTP page ─────────────────────────────────────────────────────

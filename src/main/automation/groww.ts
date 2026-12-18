@@ -17,6 +17,7 @@
 
 import { Page, Locator, BrowserContext } from 'playwright';
 import { LoginAdapter, LoginCredentials } from './browser';
+import { notifyUserTurn } from './manualStep';
 
 const LOGIN_URL = 'https://groww.in/login';
 
@@ -618,6 +619,12 @@ export const growwAdapter: LoginAdapter = {
     // 2) OTP (SMS — user must complete manually, we just wait)
     if (step === 'otp') {
       console.log('[Groww] OTP screen — complete the SMS OTP manually in the browser.');
+      notifyUserTurn({
+        label: 'Groww',
+        title: 'Enter the OTP',
+        message: 'Type the SMS OTP in the Groww window. The app continues automatically.',
+        page,
+      });
       step = await waitForStep(page, ['pin', 'dashboard'], 120_000, 'expect-pin');
       console.log(`[Groww] Post-OTP step: ${step}`);
       page = await findGrowwPage(context, page);
@@ -634,6 +641,12 @@ export const growwAdapter: LoginAdapter = {
       // Some users save the 4-digit Groww PIN as `password`; if password
       // looks like a PIN (4-6 digits), try filling it. Otherwise wait.
       const pinCandidate = (creds.password || '').replace(/\D/g, '');
+      const askForPin = () => notifyUserTurn({
+        label: 'Groww',
+        title: 'Enter your PIN',
+        message: 'Type your Groww PIN in the Groww window. The app continues automatically.',
+        page,
+      });
       if (pinCandidate.length >= 4 && pinCandidate.length <= 6) {
         if (await fillDigits(page, pinCandidate)) {
           console.log(`[Groww] PIN filled (${pinCandidate.length} digits).`);
@@ -641,9 +654,11 @@ export const growwAdapter: LoginAdapter = {
         } else {
           console.warn('[Groww] PIN screen detected but auto-fill failed.');
           await dumpDiagnostics(page, 'pin-fill-fail');
+          askForPin();
         }
       } else {
         console.log('[Groww] PIN screen detected, but no numeric PIN saved — complete manually.');
+        askForPin();
       }
 
       step = await waitForStep(page, ['dashboard'], 90_000, 'expect-dashboard');

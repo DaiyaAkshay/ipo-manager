@@ -35,6 +35,8 @@ import { parseDhanPortfolioReport } from './reports/dhanWorkbook';
 import { parseZerodhaPortfolioReport } from './reports/zerodhaWorkbook';
 import { listCachedIpoIssues, refreshIpoCatalog } from './ipo/catalog';
 import { addQuotaWatch, getMarketSettings, getMarketSnapshot, removeQuotaWatch, setGmpEnabled } from './market/service';
+import { clampSinceDays, readBalanceObservations } from './history/observations';
+import { getMainUiPrefs, setMainUiPrefs } from './uiPrefs';
 import {
   getBackupConfig as backupGetConfig,
   setBackupConfig as backupSetConfig,
@@ -1011,6 +1013,24 @@ export function registerIpcHandlers(ipc: IpcMain): void {
 
   ipc.handle('market:removeQuotaWatch', async (_, payload: { id: string }) => removeQuotaWatch(String(payload?.id || '')));
 
+  // ── Balance history (trend sparklines, "since yesterday" chips) ─────────────
+  // Rebuilt from audit_log + stored broker reports — no table of its own, so
+  // it syncs with audit_log (see history/observations.ts).
+  ipc.handle('history:observations', async (_, payload?: { sinceDays?: number }) => {
+    try {
+      return readBalanceObservations(getDb(), { sinceDays: clampSinceDays(payload?.sinceDays), now: new Date() });
+    } catch (e: any) {
+      // A locked vault simply has no history to show; anything else is logged.
+      if (e?.message !== 'DB_NOT_OPEN') console.warn('[History] Could not read balance history:', e?.message || e);
+      return [];
+    }
+  });
+
+  // ── UI settings main acts on ("your turn" desktop alerts) ───────────────────
+  ipc.handle('uiPrefs:get', async () => getMainUiPrefs());
+
+  ipc.handle('uiPrefs:set', async (_, patch: { desktopAlerts?: boolean }) => setMainUiPrefs(patch));
+
   // ── Backup IPC ──────────────────────────────────────────────────────────────
   ipc.handle('backup:getConfig', async () => backupGetConfig());
 
@@ -1413,6 +1433,15 @@ async function runLoginInner(
           liveDb.prepare(
             `UPDATE ${tbl} SET balance = ?, balance_fetched_at = ? WHERE id = ?`
           ).run(fresh, freshAt, accountId);
+          // Balance history is read back from audit_log (history/observations.ts):
+          // record this read the way a login records its balance. Best effort —
+          // a failed audit write must not fail the refresh.
+          try {
+            liveDb.prepare('INSERT INTO audit_log (member_id, action, target, status, details) VALUES (?, ?, ?, ?, ?)')
+              .run(memberId, `BALANCE_REFRESH_${kind}`, code, 'SUCCESS', `balance:${fresh}`);
+          } catch (err: any) {
+            console.warn('[login] Could not record the balance refresh in the audit log:', err?.message || err);
+          }
           BrowserWindow.getAllWindows().forEach(w => {
             try {
               w.webContents.send('account:balanceUpdated', {

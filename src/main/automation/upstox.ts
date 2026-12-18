@@ -1,5 +1,6 @@
 import { Page } from 'playwright';
 import { LoginAdapter, LoginCredentials } from './browser';
+import { notifyUserTurn } from './manualStep';
 
 // Upstox web trading terminal. Visiting it unauthenticated redirects to the
 // Upstox login flow (mobile number → OTP → PIN/DOB, 2-factor). IPO applications
@@ -52,6 +53,14 @@ export const upstoxAdapter: LoginAdapter = {
     } catch { /* user completes manually */ }
 
     console.log('[Upstox] Credentials filled where possible. Complete OTP/PIN and login manually.');
+    // The rest of this login is the user's. (A bulk refresh closes this window
+    // straight away; userTurnAlerts.ts drops alerts for pages closed that fast.)
+    notifyUserTurn({
+      label: 'Upstox',
+      title: 'Finish logging in',
+      message: 'Type the OTP and PIN in the Upstox window to finish logging in.',
+      page,
+    });
     console.log('[Upstox] Browser remains open for the IPO application.');
   },
 };

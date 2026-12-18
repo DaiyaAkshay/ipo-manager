@@ -1,0 +1,215 @@
+/* IPO Manager — colour themes: AMOLED black and the light "Ledger" theme.
+
+   Imported right after styles.css. The theme is <html data-theme="…">, set by
+   fx/theme.ts. Dark is styles.css's own :root and has no block here, so no
+   attribute and data-theme="dark" both render the original dark look exactly
+   (including its default, unset color-scheme).
+
+   :root[data-theme="…"] (specificity 0,2,0) beats both :root blocks in
+   styles.css (0,1,0), and nothing there redeclares these variables on a more
+   specific selector.
+
+   A theme sets the palette (--bg-*, --line*, --text-*, --accent*, status
+   colours) plus the tokens styles.css uses where it once had literals:
+     --*-rgb         "r,g,b" bases, used as rgba(var(--x-rgb), alpha)
+     --overlay-NNN   neutral overlays; NNN = the dark alpha in thousandths
+     --shadow-*, --scrim, --backdrop-*, --sidebar-bg, --glass-bg
+     --on-accent, --on-solid    text on accent / danger fills
+     --figure-*      bright balance and P&L figures
+     --banner-*, --checkbox-accent, --select-arrow   (AU IPO dialog, selects)
+     --text-muted, --surface-2, --border, --text-faint, --text-subtle,
+     --text-dim, --signal-*, --selected-bg, --on-selected
+                     read by inline styles in the .tsx files
+   Values not set in a theme block fall back to the dark ones in styles.css. */
+
+
+/* ── AMOLED black ─────────────────────────────────────────────────────────────
+   True black for OLED screens. Text, accent and status colours stay as dark;
+   lines are a touch darker than dark's but still visible, and the neutral
+   overlays are stronger, because the same alpha shows about half as much on
+   pure black. */
+:root[data-theme="amoled"] {
+  color-scheme: dark;
+
+  --bg-0: #000000;
+  --bg-1: #050506;
+  --bg-2: #0b0c0f;
+  --bg-3: #14161b;
+  --bg-4: #1d2027;
+  --line: #2c3443;
+  --line-2: #3a4252;
+
+  --overlay-015: rgba(255,255,255,0.024);
+  --overlay-018: rgba(255,255,255,0.028);
+  --overlay-020: rgba(255,255,255,0.03);
+  --overlay-025: rgba(255,255,255,0.038);
+  --overlay-030: rgba(255,255,255,0.045);
+  --overlay-040: rgba(255,255,255,0.06);
+  --overlay-045: rgba(255,255,255,0.065);
+  --overlay-050: rgba(255,255,255,0.075);
+  --overlay-055: rgba(255,255,255,0.08);
+  --overlay-060: rgba(255,255,255,0.09);
+  --overlay-070: rgba(255,255,255,0.1);
+  --overlay-080: rgba(255,255,255,0.12);
+  --overlay-090: rgba(255,255,255,0.13);
+  --overlay-120: rgba(255,255,255,0.17);
+  --overlay-140: rgba(255,255,255,0.2);
+
+  --scrim: rgba(0,0,0,0.8);
+  --backdrop-glow: #0e1015;
+  --backdrop-base: #000000;
+  --sidebar-bg: #030304;
+  --glass-bg: rgba(11,12,15,0.96);
+
+  --surface-2: var(--bg-2);
+  --border: var(--line);
+}
+
+
+/* ── Ledger (light) ───────────────────────────────────────────────────────────
+   Warm ledger paper with ink text. Contrast on --bg-1 (cards) / --bg-2
+   (headers, hover) — WCAG AA is 4.5:1:
+     --text-0 16.3 / 14.2   --text-1 10.9 / 9.5   --text-2 5.8 / 5.1
+     --accent 5.7 / 5.0     --success 5.7 / 5.0   --warn 5.6 / 4.9
+     --danger 5.8 / 5.0     --bank 5.6 / 4.9      --broker 6.3 / 5.4
+     --text-3 4.0 on --bg-1 (secondary text, like dark's 4.3)
+     --on-accent on --accent 5.8, on --danger 5.9 */
+:root[data-theme="ledger"] {
+  color-scheme: light;
+
+  --bg-0: #f4efe4;
+  --bg-1: #fbf8f1;
+  --bg-2: #efe8d9;
+  --bg-3: #e6dcc8;
+  --bg-4: #d8cbb1;
+  --line: #d5c9b3;
+  --line-2: #c1b193;
+  --text-0: #1d1a16;
+  --text-1: #3f3830;
+  --text-2: #6b604f;
+  --text-3: #857a6c;
+  --accent: #845a26;
+  --accent-dim: #9a6c35;
+  --success: #2a6f45;
+  --warn: #8b5900;
+  --danger: #a84028;
+  --bank: #2a6a89;
+  --broker: #74499a;
+
+  /* Tint bases: the Ledger status colours, so chip fills and borders stay in
+     the same hue family as their text. */
+  --accent-rgb: 132,90,38;
+  --bank-rgb: 42,106,137;
+  --broker-rgb: 116,73,154;
+  --tint-success-rgb: 42,111,69;
+  --tint-warn-rgb: 139,89,0;
+  --tint-danger-rgb: 168,64,40;
+  --tint-bank-rgb: 42,106,137;
+  --tint-broker-rgb: 116,73,154;
+  --tint-portfolio-rgb: 44,94,152;
+  --tint-positions-rgb: 106,63,143;
+  --tint-info-rgb: 46,98,160;
+  --tint-ready-rgb: 42,111,69;
+  --tint-caution-rgb: 139,89,0;
+  --tint-prepared-rgb: 128,96,0;      /* also status text: 5.5:1 */
+  --tint-submitted-rgb: 44,117,73;    /* 5.3:1 */
+  --tint-failed-rgb: 176,58,58;       /* 5.6:1 */
+
+  /* Ink overlays, a little stronger than dark's alphas so hover rows and
+     hairlines still read on paper. */
+  --overlay-015: rgba(29,26,22,0.025);
+  --overlay-018: rgba(29,26,22,0.028);
+  --overlay-020: rgba(29,26,22,0.03);
+  --overlay-025: rgba(29,26,22,0.036);
+  --overlay-030: rgba(29,26,22,0.04);
+  --overlay-040: rgba(29,26,22,0.05);
+  --overlay-045: rgba(29,26,22,0.055);
+  --overlay-050: rgba(29,26,22,0.065);
+  --overlay-055: rgba(29,26,22,0.07);
+  --overlay-060: rgba(29,26,22,0.075);
+  --overlay-070: rgba(29,26,22,0.085);
+  --overlay-080: rgba(29,26,22,0.1);
+  --overlay-090: rgba(29,26,22,0.11);
+  --overlay-120: rgba(29,26,22,0.14);
+  --overlay-140: rgba(29,26,22,0.16);
+
+  /* Softer, warm shadows; a lighter backdrop behind modals. */
+  --shadow-panel: rgba(73,56,32,0.12);
+  --shadow-toast: rgba(73,56,32,0.16);
+  --shadow-popover: rgba(73,56,32,0.18);
+  --shadow-card: rgba(73,56,32,0.14);
+  --shadow-modal: rgba(56,42,22,0.24);
+  --scrim: rgba(43,36,26,0.42);
+
+  --backdrop-glow: #fffdf8;
+  --backdrop-base: #ebe2d1;
+  --sidebar-bg: #f8f4ec;
+  --glass-bg: rgba(251,248,241,0.96);
+
+  --on-accent: #fffaf0;
+  --on-solid: #fffaf0;
+
+  /* Figures: darker than the status colours, as dark's are brighter. */
+  --figure-positive: #286a42;          /* 6.1:1 */
+  --figure-deposit: #805300;           /* 6.3:1 */
+  --figure-portfolio: #2c5e98;         /* 6.3:1 */
+  --figure-positions: #6a3f8f;         /* 7.3:1 */
+  --figure-negative: #a13d26;          /* 6.2:1 */
+
+  --banner-ready-text: #23603b;
+  --banner-caution-text: #7a4e00;
+  --checkbox-accent: var(--bank);
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236b604f'/%3E%3C/svg%3E");
+
+  --text-muted: var(--text-2);
+  --surface-2: var(--bg-1);
+  --border: var(--line);
+  --text-faint: var(--text-3);
+  --text-subtle: var(--text-3);
+  --text-dim: var(--text-2);
+  --signal-danger: var(--danger);
+  --signal-warn: var(--warn);
+  --signal-ok: var(--success);
+  --selected-bg: var(--bank);          /* AU IPO toggle, like its checkboxes */
+  --on-selected: #fffaf0;              /* 5.7:1 */
+}
+
+
+/* ── Scrollbars ───────────────────────────────────────────────────────────────
+   styles.css draws the thumb in --bg-3, which all but vanishes on pure black
+   and on paper. The first selector of each pair is the window's own
+   scrollbar, the second every scrolling element inside it. */
+:root[data-theme="amoled"]::-webkit-scrollbar-thumb,
+:root[data-theme="amoled"] ::-webkit-scrollbar-thumb { background: var(--line); }
+:root[data-theme="amoled"]::-webkit-scrollbar-thumb:hover,
+:root[data-theme="amoled"] ::-webkit-scrollbar-thumb:hover { background: var(--line-2); }
+
+:root[data-theme="ledger"]::-webkit-scrollbar-thumb,
+:root[data-theme="ledger"] ::-webkit-scrollbar-thumb { background: var(--line-2); }
+:root[data-theme="ledger"]::-webkit-scrollbar-thumb:hover,
+:root[data-theme="ledger"] ::-webkit-scrollbar-thumb:hover { background: var(--text-3); }
+
+
+/* ── Theme cross-fade ─────────────────────────────────────────────────────────
+   fx/theme.ts cross-fades a switch with document.startViewTransition (timing
+   in fx/fx.css). Where that is missing it puts .theme-fading on <html> for
+   400 ms instead, and these rules ease every colour over. */
+html.theme-fading,
+html.theme-fading *,
+html.theme-fading *::before,
+html.theme-fading *::after {
+  transition: background-color .35s ease, color .35s ease, border-color .35s ease,
+    fill .35s ease, stroke .35s ease !important;
+}
+
+/* Instant under reduced motion: the Windows setting or Motion = Reduced. */
+@media (prefers-reduced-motion: reduce) {
+  html.theme-fading,
+  html.theme-fading *,
+  html.theme-fading *::before,
+  html.theme-fading *::after { transition: none !important; }
+}
+html[data-motion="reduced"].theme-fading,
+html[data-motion="reduced"].theme-fading *,
+html[data-motion="reduced"].theme-fading *::before,
+html[data-motion="reduced"].theme-fading *::after { transition: none !important; }

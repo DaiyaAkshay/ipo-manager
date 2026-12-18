@@ -2,6 +2,8 @@
 import Unlock from './pages/Unlock';
 import Dashboard from './pages/Dashboard';
 import SplashScreen from './pages/SplashScreen';
+import { useThemeSync } from './fx/theme';
+import { installAudioUnlock } from './fx/sound';
 
 type State =
   | { kind: 'loading' }
@@ -11,6 +13,15 @@ type State =
 
 export default function App() {
   const [state, setState] = useState<State>({ kind: 'loading' });
+
+  // Theme + motion attribute on <html>, here at the top so the unlock and
+  // splash screens follow the chosen theme too. It never re-renders App.
+  useThemeSync();
+
+  // Wake the sound engine on the first click or key press (Chromium's autoplay
+  // rule). The listener removes itself once audio is running; while sounds are
+  // Off it stays and does nothing, so no audio device is opened.
+  useEffect(() => installAudioUnlock(), []);
 
   useEffect(() => {
     window.api.vault.status().then((s: any) => {

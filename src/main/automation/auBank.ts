@@ -7,7 +7,7 @@ import {
   SubmittedIpoBidResult
 } from './browser';
 import { appendAutomationLog } from '../logging';
-import { clearPageHint, getOtpOrWaitForManualEntry, showPageHint, waitForManualStep } from './manualStep';
+import { clearPageHint, getOtpOrWaitForManualEntry, notifyUserTurn, showPageHint, waitForManualStep } from './manualStep';
 
 const LOGIN_URL = 'https://netbanking.au.bank.in/drb/';
 
@@ -654,7 +654,7 @@ async function findAuCaptchaInput(page: Page, username: string, passwordField?: 
  */
 async function waitForAuCaptchaSubmit(page: Page, captchaInput: Locator, timeoutMs: number): Promise<boolean> {
   await captchaInput.focus().catch(() => {});
-  await showPageHint(page, 'Type the CAPTCHA', 'Type the CAPTCHA shown on this page and click Login. The app continues automatically.');
+  await showPageHint(page, 'Type the CAPTCHA', 'Type the CAPTCHA shown on this page and click Login. The app continues automatically.', 'AU Bank');
   const startUrl = page.url();
   const otpProbe = page.locator('input.mx-rw-input-otp').first();
   const ok = await waitForManualStep(page, async () => {
@@ -2087,6 +2087,12 @@ export const auBankAdapter: LoginAdapter = {
       .catch(() => false);
     if (!otpVisible && !(await isAuPostLoginNow(page))) {
       console.log('[AU Bank] OTP boxes not found within 2 minutes. Continue manually if needed.');
+      notifyUserTurn({
+        label: 'AU Bank',
+        title: 'Finish logging in',
+        message: 'Finish logging in in the AU Bank window. The app continues when your dashboard shows.',
+        page,
+      });
     }
 
     if (otpVisible) {
@@ -2427,6 +2433,12 @@ export const auBankAdapter: LoginAdapter = {
         issueSelected = true;
       } else {
         // Wait for the bid form to appear — user clicks Apply on the page.
+        notifyUserTurn({
+          label: 'AU Bank',
+          title: 'Click Apply',
+          message: `Click "Apply" next to ${draft.issueName} on the AU IPO page. The app fills in the bid form after that.`,
+          page: ipoPage,
+        });
         const manualOk = await waitForAuBidFormManual(ipoPage, 90_000);
         if (manualOk) {
           console.log('[AU Bank] Bid form detected — user clicked Apply manually. Resuming auto-fill.');

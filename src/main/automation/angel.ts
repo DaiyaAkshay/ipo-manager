@@ -26,7 +26,7 @@
  */
 
 import { Download, Page, Locator, BrowserContext } from 'playwright';
-import { otpOrManual } from './manualStep';
+import { notifyUserTurn, otpOrManual } from './manualStep';
 import { DownloadedBrokerReport, LoginAdapter, LoginCredentials, resolveBrowserDownload } from './browser';
 
 const LOGIN_URL = 'https://trade.angelone.in/';
@@ -733,11 +733,23 @@ export const angelAdapter: LoginAdapter = {
     if (step === 'mpin') {
       if (mpin.length < 4) {
         console.warn('[Angel One] MPIN is missing or too short. Aborting auto-fill — complete login manually.');
+        notifyUserTurn({
+          label: 'Angel One',
+          title: 'Enter your MPIN',
+          message: 'No MPIN is saved for this account. Type it in the Angel One window to finish logging in.',
+          page,
+        });
         return;
       }
       if (!await fillDigits(page, mpin)) {
         console.warn('[Angel One] Could not fill MPIN.');
         await dumpDiagnostics(page, 'mpin-fill-fail');
+        notifyUserTurn({
+          label: 'Angel One',
+          title: 'Enter your MPIN',
+          message: 'The app could not type your MPIN. Type it in the Angel One window to finish logging in.',
+          page,
+        });
         return;
       }
       console.log(`[Angel One] MPIN filled (${mpin.length} digits).`);

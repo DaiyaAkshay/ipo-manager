@@ -1,5 +1,5 @@
 import { Frame, Locator, Page } from 'playwright';
-import { otpOrManual } from './manualStep';
+import { notifyUserTurn, otpOrManual } from './manualStep';
 import { gotoFirstReachable, LoginAdapter, LoginCredentials } from './browser';
 
 type SearchRoot = Page | Frame;
@@ -380,14 +380,56 @@ async function looksLoggedIn(page: Page): Promise<boolean> {
   return !!state && state.words && !state.hasPassword && state.otpBoxes === 0;
 }
 
-/** Wait for the user to finish OTP / grid / CAPTCHA steps in the browser. */
+/**
+ * True while the page (or one of its frames) shows an empty box the user could
+ * type into — an OTP, CAPTCHA, password or security answer. A dashboard that
+ * is still loading shows none.
+ */
+async function pageAwaitsTyping(page: Page): Promise<boolean> {
+  for (const frame of page.frames()) {
+    const found = await frame.evaluate(() => Array.from(document.querySelectorAll('input, textarea')).some((node) => {
+      const el = node as HTMLInputElement | HTMLTextAreaElement;
+      const type = (el.getAttribute('type') || 'text').toLowerCase();
+      if (el.tagName === 'INPUT' && !['text', 'password', 'tel', 'number', 'email'].includes(type)) return false;
+      if (el.disabled || el.readOnly || el.value) return false;
+      const rect = el.getBoundingClientRect();
+      const style = window.getComputedStyle(el);
+      return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility !== 'hidden';
+    })).catch(() => false);
+    if (found) return true;
+  }
+  return false;
+}
+
+/** "Your turn" alert timing in waitUntilLoggedIn (see there). */
+const TURN_ALERT_TYPING_MS = 5_000;
+const TURN_ALERT_IDLE_MS = 20_000;
+
+/**
+ * Wait for the user to finish OTP / grid / CAPTCHA steps in the browser.
+ * The "your turn" alert goes out after 5 s if the page shows an empty box to
+ * type into, else after 20 s: right after an OTP the dashboard is often just
+ * loading, and that needs nobody.
+ */
 async function waitUntilLoggedIn(page: Page, config: RetailBankConfig, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   let logged = false;
+  let alerted = false;
   const started = Date.now();
   while (Date.now() < deadline) {
     if (page.isClosed()) return false;
     if (await looksLoggedIn(page)) return true;
+    const waited = Date.now() - started;
+    if (!alerted && waited >= TURN_ALERT_TYPING_MS
+      && (waited >= TURN_ALERT_IDLE_MS || await pageAwaitsTyping(page))) {
+      alerted = true;
+      notifyUserTurn({
+        label: config.displayName,
+        title: 'Finish logging in',
+        message: `Finish the OTP or security step in the ${config.displayName} window. The app continues once your account page shows.`,
+        page,
+      });
+    }
     if (!logged && Date.now() - started > 60_000) {
       logged = true;
       await logBankPage(page, config, 'waiting-for-login');
@@ -517,6 +559,12 @@ export function createRetailBankAdapter(config: RetailBankConfig): LoginAdapter 
         await submitOtpIfPresent(page, config, fetchOtp);
       } else if (outcome === 'manual') {
         console.log(`[${config.displayName}] Manual security/CAPTCHA step detected. ${config.manualStepHint ?? 'Complete it in the browser window.'}`);
+        notifyUserTurn({
+          label: config.displayName,
+          title: 'Complete the security step',
+          message: `Complete the CAPTCHA or security prompt in the ${config.displayName} window. The app continues automatically.`,
+          page,
+        });
         const afterManual = await waitForLoginOutcome(page, 180_000, { acceptManual: false });
         if (afterManual === 'otp') await submitOtpIfPresent(page, config, fetchOtp);
         else if (afterManual === 'logged-in') console.log(`[${config.displayName}] Post-login page detected after manual step.`);

@@ -24,7 +24,7 @@
  */
 
 import { Locator, Page } from 'playwright';
-import { otpOrManual } from './manualStep';
+import { notifyUserTurn, otpOrManual } from './manualStep';
 import { LoginAdapter, LoginCredentials } from './browser';
 
 const LOGIN_URL = 'https://retail.sbi.bank.in/retail/login.htm';
@@ -183,6 +183,15 @@ export const sbiBankAdapter: LoginAdapter = {
     const captchaField = await firstVisible(page, classic ? ['input#loginCaptchaValue'] : YONO_CAPTCHA, 5_000);
     await captchaField?.focus().catch(() => {});
     console.log('[SBI] ⏳ Enter the CAPTCHA in the browser and click LOGIN…');
+    // No login form at all (a remembered session went straight in) → nothing to type.
+    if (captchaField || passwordField) {
+      notifyUserTurn({
+        label: 'SBI',
+        title: 'Type the CAPTCHA',
+        message: 'Type the CAPTCHA in the SBI window and click LOGIN. The app continues automatically.',
+        page,
+      });
+    }
 
     // ── Wait until the user has submitted the login form ─────────────────────
     // Classic page: the URL leaves login.htm. YONO: the password field goes away

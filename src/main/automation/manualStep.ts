@@ -9,6 +9,11 @@ import type { Page } from 'playwright';
  * until the user has finished the step, then carry on with their post-login
  * work (balance fetch etc.).
  *
+ * Whenever the user has to act, the main process is told through
+ * notifyUserTurn ("your turn" alert: sound, Windows notification, taskbar
+ * flash — see userTurnAlerts.ts). showPageHint does this for every new
+ * banner; adapters that wait without a banner call notifyUserTurn directly.
+ *
  * Keep this module free of Electron imports so it stays unit-testable.
  */
 
@@ -24,15 +29,141 @@ export function isManualOtpError(error: unknown): boolean {
   return typeof message === 'string' && message.startsWith(MANUAL_OTP_ERROR);
 }
 
+// ── "Your turn" alerts ──────────────────────────────────────────────────────
+
+export interface UserTurnEvent {
+  /** Bank / broker name; the Windows notification reads "<label> needs you". */
+  label: string;
+  /** Short name of the step, e.g. "Type the CAPTCHA". */
+  title: string;
+  /** What to do — the notification's body. */
+  message: string;
+  /** The bank page waiting for the user; clicking the notification brings it to the front. */
+  page?: Page;
+}
+
+export type UserTurnListener = (e: UserTurnEvent) => void;
+
+let userTurnListener: UserTurnListener | null = null;
+
+/** Register the one "your turn" listener (main process); null removes it. */
+export function setUserTurnListener(fn: UserTurnListener | null): void {
+  userTurnListener = fn;
+}
+
+/**
+ * Tell the user the bank window needs them: an OTP or CAPTCHA to type, a
+ * security step, a click the app could not make. Only for steps the user does
+ * — never for ones the app completes itself (Gmail / TOTP codes, its own
+ * clicks). Never throws: an alert must not break a login.
+ */
+export function notifyUserTurn(e: UserTurnEvent): void {
+  const listener = userTurnListener;
+  if (!listener) return;
+  try {
+    const result: unknown = listener(e);
+    // An async listener's rejection must not become an unhandled rejection.
+    if (result && typeof (result as Promise<unknown>).catch === 'function') {
+      (result as Promise<unknown>).catch(() => {});
+    }
+  } catch (err) {
+    try { console.warn('[UserTurn] Alert listener failed:', (err as Error)?.message ?? err); } catch { /* */ }
+  }
+}
+
+/**
+ * Throttle for the alert listener: returns false when the same label + title
+ * already got through within `windowMs` (20 s by default), true otherwise.
+ */
+export function createUserTurnThrottle(
+  windowMs = 20_000,
+  now: () => number = Date.now,
+): (e: Pick<UserTurnEvent, 'label' | 'title'>) => boolean {
+  const lastAt = new Map<string, number>();
+  return (e) => {
+    const t = now();
+    // abs(): a clock set back must not mute alerts until it catches up.
+    for (const [key, at] of lastAt) {
+      if (Math.abs(t - at) >= windowMs) lastAt.delete(key);
+    }
+    const key = `${e.label}\u0000${e.title}`;
+    if (lastAt.has(key)) return false;
+    lastAt.set(key, t);
+    return true;
+  };
+}
+
+/** Hostname labels of the adapters' login sites → the name used in alerts. */
+const SITE_NAMES: Record<string, string> = {
+  au: 'AU Bank', aubank: 'AU Bank',
+  sbi: 'SBI', onlinesbi: 'SBI',
+  kotak: 'Kotak',
+  yes: 'YES Bank', yesbank: 'YES Bank',
+  icici: 'ICICI Bank', icicibank: 'ICICI Bank',
+  hdfc: 'HDFC Bank', hdfcbank: 'HDFC Bank',
+  axis: 'Axis Bank', axisbank: 'Axis Bank',
+  bankofbaroda: 'Bank of Baroda', bobibanking: 'Bank of Baroda',
+  pnb: 'Punjab National Bank',
+  zerodha: 'Zerodha',
+  dhan: 'Dhan',
+  angelone: 'Angel One',
+  mstock: 'mStock',
+  shoonya: 'Shoonya',
+  fyers: 'Fyers',
+  groww: 'Groww',
+  upstox: 'Upstox',
+};
+const GENERIC_HOST_LABELS = new Set([
+  'www', 'com', 'in', 'co', 'net', 'org', 'bank', 'online', 'netbanking', 'retail', 'login', 'web', 'app', 'trade', 'm',
+]);
+const UNKNOWN_SITE_NAME = 'Bank window';
+
+/**
+ * Friendly name for an alert when the caller gave no label: a known bank /
+ * broker from the URL's hostname, else its main hostname label capitalised
+ * ("login.example.co.in" → "Example"), else "Bank window".
+ */
+export function friendlySiteName(url: string): string {
+  let host = '';
+  try { host = new URL(url).hostname.toLowerCase(); } catch { return UNKNOWN_SITE_NAME; }
+  // Without the last label: that's the TLD (".au" is Australia, not AU Bank).
+  const labels = host.split('.').filter(Boolean).slice(0, -1);
+  for (const label of labels) {
+    if (Object.prototype.hasOwnProperty.call(SITE_NAMES, label)) return SITE_NAMES[label];
+  }
+  const core = labels.filter(label => !GENERIC_HOST_LABELS.has(label)).pop();
+  return core ? core.charAt(0).toUpperCase() + core.slice(1) : UNKNOWN_SITE_NAME;
+}
+
+function siteNameForPage(page: Page): string {
+  try { return friendlySiteName(page.url()); } catch { return UNKNOWN_SITE_NAME; }
+}
+
+// ── In-page banner ──────────────────────────────────────────────────────────
+
 const HINT_ID = '__ipo_manager_manual_hint__';
+
+/**
+ * Last banner text ("title|message") shown on each page. The banner is put
+ * back on every poll and after navigations; only new text alerts the user.
+ */
+const shownHints = new WeakMap<Page, string>();
 
 /**
  * Show (or replace) a non-blocking banner at the top of the bank page.
  * It ignores pointer events so it never blocks the page underneath.
  * Best-effort: a navigation or CSP error is swallowed.
+ *
+ * New text for this page also raises a "your turn" alert (notifyUserTurn);
+ * `label` names the bank in it — from the page's hostname when omitted.
  */
-export async function showPageHint(page: Page, title: string, message: string): Promise<void> {
+export async function showPageHint(page: Page, title: string, message: string, label?: string): Promise<void> {
   if (page.isClosed()) return;
+  const text = `${title}|${message}`;
+  if (shownHints.get(page) !== text) {
+    shownHints.set(page, text);
+    notifyUserTurn({ label: label || siteNameForPage(page), title, message, page });
+  }
   await page.evaluate(({ id, title, message }) => {
     const existing = document.getElementById(id);
     if (existing && existing.getAttribute('data-msg') === `${title}|${message}`) return;
@@ -62,6 +193,8 @@ export async function showPageHint(page: Page, title: string, message: string): 
 }
 
 export async function clearPageHint(page: Page): Promise<void> {
+  // The step is over: the same banner shown again later is a new step.
+  shownHints.delete(page);
   if (page.isClosed()) return;
   await page.evaluate((id) => { document.getElementById(id)?.remove(); }, HINT_ID).catch(() => {});
 }
@@ -131,10 +264,10 @@ export async function getOtpOrWaitForManualEntry(
         } else {
           console.warn(`[${opts.label}] Automatic OTP fetch failed (${(err as any)?.message ?? err}) — waiting for the OTP to be typed in the browser.`);
         }
-        await showPageHint(page, 'Enter the OTP here', hintMessage);
+        await showPageHint(page, 'Enter the OTP here', hintMessage, opts.label);
       } else if (reportedFailure) {
         // A navigation drops the banner; put it back (no-op if still there).
-        await showPageHint(page, 'Enter the OTP here', hintMessage);
+        await showPageHint(page, 'Enter the OTP here', hintMessage, opts.label);
       }
 
       if (await opts.isOtpStepDone().catch(() => false)) {

@@ -19,6 +19,7 @@
 
 import { Page } from 'playwright';
 import { LoginAdapter, LoginCredentials } from './browser';
+import { notifyUserTurn } from './manualStep';
 import { TOTP } from 'totp-generator';
 
 const LOGIN_URL = 'https://trade.shoonya.com/';
@@ -74,6 +75,15 @@ async function buildShoonyaCode(page: Page, creds: LoginCredentials, fetchOtp: (
 
   await clickAt(page, GET_OTP_X_RATIO, GET_OTP_Y_RATIO);
   console.log('[Shoonya] Clicked Get OTP. Waiting for manual OTP entry...');
+  // No TOTP secret: only the user can type the OTP Shoonya just sent. The form
+  // is drawn on a canvas, so no in-page banner — alert directly. (A bulk
+  // refresh closes this window at once; userTurnAlerts.ts drops the alert.)
+  notifyUserTurn({
+    label: 'Shoonya',
+    title: 'Enter the OTP',
+    message: 'Type the OTP Shoonya sent you in the Shoonya window, then click Login.',
+    page,
+  });
   return fetchOtp();
 }
 

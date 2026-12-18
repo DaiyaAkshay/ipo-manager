@@ -25,7 +25,7 @@
  */
 
 import { Page, Locator } from 'playwright';
-import { otpOrManual } from './manualStep';
+import { notifyUserTurn, otpOrManual } from './manualStep';
 import { gotoFirstReachable, LoginAdapter, LoginCredentials } from './browser';
 import { balanceLabelLines, formatKotakLoanBalance, parseKotakLoanText, sumWithdrawableCells } from './kotakLoan';
 
@@ -152,6 +152,12 @@ async function legacyTwoStepLogin(page: Page, crn: string, password: string): Pr
     await page.waitForTimeout(2000);
   } else {
     console.warn('[Kotak] CRN not accepted. ⏳ Please type CRN manually, then press Enter.');
+    notifyUserTurn({
+      label: 'Kotak',
+      title: 'Type your CRN',
+      message: 'Type your CRN in the Kotak window, then press Enter. The app continues automatically.',
+      page,
+    });
   }
 
   const PASSWORD_SEL = [
@@ -172,6 +178,12 @@ async function legacyTwoStepLogin(page: Page, crn: string, password: string): Pr
     await page.waitForTimeout(400);
     if (!await clickByText(page, /Secure\s*login/i, 'Secure login')) {
       console.warn('[Kotak] Could not click "Secure login". ⏳ Please click it manually.');
+      notifyUserTurn({
+        label: 'Kotak',
+        title: 'Click "Secure login"',
+        message: 'Click "Secure login" in the Kotak window. The app continues automatically.',
+        page,
+      });
     }
   }
 }
@@ -320,6 +332,12 @@ export const kotakAdapter: LoginAdapter = {
 
       if (!crnOk || !passOk) {
         console.warn('[Kotak] CRN or password not accepted. ⏳ Please fix the fields and click "Secure login".');
+        notifyUserTurn({
+          label: 'Kotak',
+          title: 'Check the login fields',
+          message: 'Kotak did not take the CRN or password as typed. Fix the fields and click "Secure login" in the Kotak window.',
+          page,
+        });
       } else {
         await page.waitForTimeout(400);
         const secure = page.locator('button').filter({ hasText: /Secure\s*login/i }).first();

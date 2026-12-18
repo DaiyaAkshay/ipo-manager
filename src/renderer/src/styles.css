@@ -52,7 +52,7 @@ input, textarea { user-select: text; }
   align-items: center;
   justify-content: center;
   min-height: 100vh;
-  background: radial-gradient(ellipse at top, #1a1d26 0%, #0b0c10 60%);
+  background: radial-gradient(ellipse at top, var(--backdrop-glow) 0%, var(--backdrop-base) 60%);
 }
 
 .unlock-card {
@@ -61,7 +61,7 @@ input, textarea { user-select: text; }
   background: var(--bg-1);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
-  box-shadow: 0 24px 64px rgba(0,0,0,0.5);
+  box-shadow: 0 24px 64px var(--shadow-card);
 }
 
 .unlock-mark {
@@ -94,7 +94,7 @@ input, textarea { user-select: text; }
   border-radius: 3px;
   margin-bottom: 20px;
 }
-.unlock-mode.new { background: rgba(212,165,116,0.15); color: var(--accent); }
+.unlock-mode.new { background: rgba(var(--accent-rgb),0.15); color: var(--accent); }
 
 .field { margin-bottom: 20px; }
 
@@ -125,8 +125,8 @@ input, textarea { user-select: text; }
 .error {
   margin-top: 12px;
   padding: 10px 14px;
-  background: rgba(217,119,87,0.1);
-  border: 1px solid rgba(217,119,87,0.3);
+  background: rgba(var(--tint-danger-rgb),0.1);
+  border: 1px solid rgba(var(--tint-danger-rgb),0.3);
   border-radius: var(--radius);
   color: var(--danger);
   font-size: 12px;
@@ -150,7 +150,7 @@ input, textarea { user-select: text; }
   position: fixed;
   inset: 0;
   z-index: 9999;
-  background: radial-gradient(ellipse at 50% 42%, #1a1d26 0%, var(--bg-0) 68%);
+  background: radial-gradient(ellipse at 50% 42%, var(--backdrop-glow) 0%, var(--bg-0) 68%);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -186,8 +186,8 @@ input, textarea { user-select: text; }
 
 .splash-ring-inner {
   inset: 18px;
-  border-bottom-color: rgba(212, 165, 116, 0.4);
-  border-left-color: rgba(212, 165, 116, 0.4);
+  border-bottom-color: rgba(var(--accent-rgb), 0.4);
+  border-left-color: rgba(var(--accent-rgb), 0.4);
   animation: splash-spin 0.72s linear infinite reverse;
 }
 
@@ -227,7 +227,7 @@ input, textarea { user-select: text; }
 .splash-bar-track {
   width: 220px;
   height: 3px;
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--overlay-070);
   border-radius: 2px;
   overflow: hidden;
   animation: splash-fadein 0.55s ease 0.25s both;
@@ -237,7 +237,7 @@ input, textarea { user-select: text; }
   height: 100%;
   background: linear-gradient(90deg, var(--accent-dim), var(--accent));
   border-radius: 2px;
-  box-shadow: 0 0 10px rgba(212, 165, 116, 0.55);
+  box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.55);
   transition: width 0.05s linear;
 }
 
@@ -255,7 +255,7 @@ input, textarea { user-select: text; }
   gap: 8px;
   padding: 11px 20px;
   background: var(--accent);
-  color: #1a1207;
+  color: var(--on-accent);
   border: none;
   border-radius: var(--radius);
   font-family: var(--sans);
@@ -280,9 +280,9 @@ input, textarea { user-select: text; }
 .btn-danger-ghost {
   background: transparent;
   color: var(--danger);
-  border: 1px solid rgba(217,119,87,0.3);
+  border: 1px solid rgba(var(--tint-danger-rgb),0.3);
 }
-.btn-danger-ghost:hover { background: rgba(217,119,87,0.1); border-color: var(--danger); }
+.btn-danger-ghost:hover { background: rgba(var(--tint-danger-rgb),0.1); border-color: var(--danger); }
 
 /* ── Bank / Broker login buttons ── */
 
@@ -303,23 +303,23 @@ input, textarea { user-select: text; }
 }
 
 .btn-bank {
-  background: rgba(107,168,196,0.07);
-  border: 1px solid rgba(107,168,196,0.35);
+  background: rgba(var(--tint-bank-rgb),0.07);
+  border: 1px solid rgba(var(--tint-bank-rgb),0.35);
   color: var(--bank);
 }
 .btn-bank:hover {
-  background: rgba(107,168,196,0.14);
-  box-shadow: 0 0 0 1px rgba(107,168,196,0.2);
+  background: rgba(var(--tint-bank-rgb),0.14);
+  box-shadow: 0 0 0 1px rgba(var(--tint-bank-rgb),0.2);
 }
 
 .btn-broker {
-  background: rgba(181,153,201,0.07);
-  border: 1px solid rgba(181,153,201,0.35);
+  background: rgba(var(--tint-broker-rgb),0.07);
+  border: 1px solid rgba(var(--tint-broker-rgb),0.35);
   color: var(--broker);
 }
 .btn-broker:hover {
-  background: rgba(181,153,201,0.14);
-  box-shadow: 0 0 0 1px rgba(181,153,201,0.2);
+  background: rgba(var(--tint-broker-rgb),0.14);
+  box-shadow: 0 0 0 1px rgba(var(--tint-broker-rgb),0.2);
 }
 
 .btn-bank:disabled, .btn-broker:disabled {
@@ -349,8 +349,8 @@ input, textarea { user-select: text; }
   line-height: 1.4;
 }
 .btn-row:hover { background: var(--bg-4); color: var(--text-0); border-color: var(--line-2); }
-.btn-row.danger { color: var(--danger); border-color: rgba(217,119,87,0.25); }
-.btn-row.danger:hover { background: rgba(217,119,87,0.1); border-color: var(--danger); }
+.btn-row.danger { color: var(--danger); border-color: rgba(var(--tint-danger-rgb),0.25); }
+.btn-row.danger:hover { background: rgba(var(--tint-danger-rgb),0.1); border-color: var(--danger); }
 
 /* ── Icon button (sidebar) ── */
 
@@ -371,8 +371,8 @@ input, textarea { user-select: text; }
   transition: background 100ms, color 100ms, border-color 100ms;
 }
 .btn-icon:hover { background: var(--bg-3); color: var(--accent); border-color: var(--accent-dim); }
-.btn-icon-danger { color: var(--danger); border-color: rgba(217,119,87,0.25); }
-.btn-icon-danger:hover { background: rgba(217,119,87,0.1); color: var(--danger); border-color: var(--danger); }
+.btn-icon-danger { color: var(--danger); border-color: rgba(var(--tint-danger-rgb),0.25); }
+.btn-icon-danger:hover { background: rgba(var(--tint-danger-rgb),0.1); color: var(--danger); border-color: var(--danger); }
 
 /* ── Logo thumbnails ── */
 
@@ -384,7 +384,7 @@ input, textarea { user-select: text; }
   align-items: center;
   justify-content: center;
   border: 1px solid currentColor;
-  background: rgba(255,255,255,0.07);
+  background: var(--overlay-070);
   overflow: hidden;
   flex: 0 0 22px;
 }
@@ -512,21 +512,21 @@ input, textarea { user-select: text; }
 }
 
 .gmail-status-pill.good {
-  border-color: rgba(127,182,133,0.32);
+  border-color: rgba(var(--tint-success-rgb),0.32);
   color: var(--success);
-  background: rgba(127,182,133,0.08);
+  background: rgba(var(--tint-success-rgb),0.08);
 }
 
 .gmail-status-pill.warn {
-  border-color: rgba(229,181,110,0.32);
+  border-color: rgba(var(--tint-warn-rgb),0.32);
   color: var(--warn);
-  background: rgba(229,181,110,0.08);
+  background: rgba(var(--tint-warn-rgb),0.08);
 }
 
 .gmail-status-pill.bad {
-  border-color: rgba(217,119,87,0.32);
+  border-color: rgba(var(--tint-danger-rgb),0.32);
   color: var(--danger);
-  background: rgba(217,119,87,0.08);
+  background: rgba(var(--tint-danger-rgb),0.08);
 }
 
 .gmail-status-pill.muted {
@@ -712,18 +712,18 @@ input, textarea { user-select: text; }
 
 .grand-total-chip.savings {
   color: var(--success);
-  background: rgba(127,182,133,0.09);
-  border-color: rgba(127,182,133,0.28);
+  background: rgba(var(--tint-success-rgb),0.09);
+  border-color: rgba(var(--tint-success-rgb),0.28);
 }
 .grand-total-chip.deposit {
   color: var(--warn);
-  background: rgba(229,181,110,0.09);
-  border-color: rgba(229,181,110,0.28);
+  background: rgba(var(--tint-warn-rgb),0.09);
+  border-color: rgba(var(--tint-warn-rgb),0.28);
 }
 .grand-total-chip.total {
   color: var(--accent);
-  background: rgba(212,165,116,0.09);
-  border-color: rgba(212,165,116,0.28);
+  background: rgba(var(--accent-rgb),0.09);
+  border-color: rgba(var(--accent-rgb),0.28);
 }
 
 /* ── Family section (View All grouping) ── */
@@ -906,13 +906,13 @@ input, textarea { user-select: text; }
 }
 .family-bal-chip.savings {
   color: var(--success);
-  background: rgba(127,182,133,0.09);
-  border-color: rgba(127,182,133,0.25);
+  background: rgba(var(--tint-success-rgb),0.09);
+  border-color: rgba(var(--tint-success-rgb),0.25);
 }
 .family-bal-chip.deposit {
   color: var(--warn);
-  background: rgba(229,181,110,0.09);
-  border-color: rgba(229,181,110,0.25);
+  background: rgba(var(--tint-warn-rgb),0.09);
+  border-color: rgba(var(--tint-warn-rgb),0.25);
 }
 
 /* Chip label ("Savings" / "FD" / "Total") */
@@ -948,7 +948,7 @@ input, textarea { user-select: text; }
   border-radius: 0 2px 2px 0;
 }
 .member:last-child { border-bottom: none; }
-.member:hover { background: rgba(255,255,255,0.02); }
+.member:hover { background: var(--overlay-020); }
 .member:hover::before { background: var(--accent); opacity: 0.5; }
 
 .member-info { min-width: 0; }
@@ -996,7 +996,7 @@ input, textarea { user-select: text; }
   text-transform: uppercase;
   flex-shrink: 0;
 }
-.member-tag.huf { background: rgba(212,165,116,0.15); color: var(--accent); }
+.member-tag.huf { background: rgba(var(--accent-rgb),0.15); color: var(--accent); }
 
 .member-meta {
   font-family: var(--mono);
@@ -1109,7 +1109,7 @@ input, textarea { user-select: text; }
 
 .broker-report-view-btn {
   color: var(--text-0);
-  border-color: rgba(255,255,255,0.14);
+  border-color: var(--overlay-140);
 }
 
 .bank-balance {
@@ -1141,23 +1141,23 @@ input, textarea { user-select: text; }
 }
 .bal-chip.savings {
   color: var(--success);
-  background: rgba(127,182,133,0.1);
-  border-color: rgba(127,182,133,0.28);
+  background: rgba(var(--tint-success-rgb),0.1);
+  border-color: rgba(var(--tint-success-rgb),0.28);
 }
 .bal-chip.deposit {
   color: var(--warn);
-  background: rgba(229,181,110,0.1);
-  border-color: rgba(229,181,110,0.28);
+  background: rgba(var(--tint-warn-rgb),0.1);
+  border-color: rgba(var(--tint-warn-rgb),0.28);
 }
 .bal-chip.portfolio {
-  color: #7da7d9;
-  background: rgba(125,167,217,0.1);
-  border-color: rgba(125,167,217,0.28);
+  color: rgb(var(--tint-portfolio-rgb));
+  background: rgba(var(--tint-portfolio-rgb),0.1);
+  border-color: rgba(var(--tint-portfolio-rgb),0.28);
 }
 .bal-chip.positions {
-  color: #c79bd9;
-  background: rgba(199,155,217,0.1);
-  border-color: rgba(199,155,217,0.28);
+  color: rgb(var(--tint-positions-rgb));
+  background: rgba(var(--tint-positions-rgb),0.1);
+  border-color: rgba(var(--tint-positions-rgb),0.28);
 }
 .bal-chip-prefix {
   font-weight: 500;
@@ -1222,7 +1222,7 @@ input, textarea { user-select: text; }
   font-size: 12px;
   z-index: 1000;
   animation: slide-in 200ms ease-out;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  box-shadow: 0 8px 24px var(--shadow-toast);
 }
 .toast.success { border-left: 3px solid var(--success); }
 .toast.error   { border-left: 3px solid var(--danger); }
@@ -1238,10 +1238,10 @@ input, textarea { user-select: text; }
   gap: 18px;
   margin: 0 0 16px;
   padding: 12px 14px;
-  background: rgba(22, 26, 36, 0.96);
-  border: 1px solid rgba(217,119,87,0.32);
+  background: var(--glass-bg);
+  border: 1px solid rgba(var(--tint-danger-rgb),0.32);
   border-radius: var(--radius);
-  box-shadow: 0 12px 30px rgba(0,0,0,0.28);
+  box-shadow: 0 12px 30px var(--shadow-panel);
   backdrop-filter: blur(8px);
 }
 
@@ -1297,7 +1297,7 @@ input, textarea { user-select: text; }
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.72);
+  background: var(--scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1309,7 +1309,7 @@ input, textarea { user-select: text; }
   background: var(--bg-1);
   border: 1px solid var(--line-2);
   border-radius: var(--radius-lg);
-  box-shadow: 0 32px 80px rgba(0,0,0,0.6);
+  box-shadow: 0 32px 80px var(--shadow-modal);
   width: 720px;
   max-width: calc(100vw - 48px);
   max-height: calc(100vh - 80px);
@@ -1402,7 +1402,7 @@ input, textarea { user-select: text; }
   cursor: pointer;
   -webkit-appearance: none;
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236b7280'/%3E%3C/svg%3E");
+  background-image: var(--select-arrow);
   background-repeat: no-repeat;
   background-position: right 10px center;
   padding-right: 28px;
@@ -1445,13 +1445,13 @@ input, textarea { user-select: text; }
 }
 
 .document-card.pending {
-  border-color: rgba(212,165,116,0.4);
-  box-shadow: inset 0 0 0 1px rgba(212,165,116,0.12);
+  border-color: rgba(var(--accent-rgb),0.4);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb),0.12);
 }
 
 .document-card.removed {
-  border-color: rgba(217,119,87,0.36);
-  background: rgba(217,119,87,0.07);
+  border-color: rgba(var(--tint-danger-rgb),0.36);
+  background: rgba(var(--tint-danger-rgb),0.07);
 }
 
 .document-card-head {
@@ -1510,7 +1510,7 @@ input, textarea { user-select: text; }
   transition: border-color 120ms;
   -webkit-appearance: none;
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236b7280'/%3E%3C/svg%3E");
+  background-image: var(--select-arrow);
   background-repeat: no-repeat;
   background-position: right 10px center;
   padding-right: 28px;
@@ -1548,18 +1548,18 @@ input, textarea { user-select: text; }
 }
 .bm-pill-ok {
   color: var(--success);
-  background: rgba(127,182,133,0.12);
-  border-color: rgba(127,182,133,0.30);
+  background: rgba(var(--tint-success-rgb),0.12);
+  border-color: rgba(var(--tint-success-rgb),0.30);
 }
 .bm-pill-attention {
   color: var(--danger);
-  background: rgba(217,119,87,0.12);
-  border-color: rgba(217,119,87,0.30);
+  background: rgba(var(--tint-danger-rgb),0.12);
+  border-color: rgba(var(--tint-danger-rgb),0.30);
 }
 .bm-pill-stale {
   color: var(--warn);
-  background: rgba(229,181,110,0.10);
-  border-color: rgba(229,181,110,0.25);
+  background: rgba(var(--tint-warn-rgb),0.10);
+  border-color: rgba(var(--tint-warn-rgb),0.25);
 }
 .bm-pill-muted {
   color: var(--text-3);
@@ -1574,8 +1574,8 @@ input, textarea { user-select: text; }
   background: var(--bg-2);
   padding: 10px 16px 8px;
 }
-.bm-strip-ok        { border-left: 3px solid rgba(127,182,133,0.55); }
-.bm-strip-attention { border-left: 3px solid rgba(217,119,87,0.55); }
+.bm-strip-ok        { border-left: 3px solid rgba(var(--tint-success-rgb),0.55); }
+.bm-strip-attention { border-left: 3px solid rgba(var(--tint-danger-rgb),0.55); }
 .bm-strip-nolimit,
 .bm-strip-nodata,
 .bm-strip-loading   { border-left: 3px solid var(--line-2); }
@@ -1635,11 +1635,11 @@ input, textarea { user-select: text; }
 }
 .bm-strip-warn.stale {
   color: var(--warn);
-  background: rgba(229,181,110,0.08);
+  background: rgba(var(--tint-warn-rgb),0.08);
 }
 .bm-strip-warn.info {
   color: var(--text-1);
-  background: rgba(107,168,196,0.08);
+  background: rgba(var(--tint-bank-rgb),0.08);
 }
 
 /* ── Balance Management ── */
@@ -1651,8 +1651,8 @@ input, textarea { user-select: text; }
   margin-bottom: 20px;
   overflow: hidden;
 }
-.bm-card-ok        { border-color: rgba(127,182,133,0.45); }
-.bm-card-attention { border-color: rgba(217,119,87,0.50); }
+.bm-card-ok        { border-color: rgba(var(--tint-success-rgb),0.45); }
+.bm-card-attention { border-color: rgba(var(--tint-danger-rgb),0.50); }
 .bm-card-nolimit   { border-color: var(--line); }
 .bm-card-nodata    { border-color: var(--line-2); }
 
@@ -1695,10 +1695,10 @@ input, textarea { user-select: text; }
   flex-shrink: 0;
   border: 1px solid transparent;
 }
-.bm-ok        { background: rgba(127,182,133,0.14); color: var(--success); border-color: rgba(127,182,133,0.30); }
-.bm-attention { background: rgba(217,119,87,0.14);  color: var(--danger);  border-color: rgba(217,119,87,0.35); }
+.bm-ok        { background: rgba(var(--tint-success-rgb),0.14); color: var(--success); border-color: rgba(var(--tint-success-rgb),0.30); }
+.bm-attention { background: rgba(var(--tint-danger-rgb),0.14);  color: var(--danger);  border-color: rgba(var(--tint-danger-rgb),0.35); }
 .bm-nolimit   { background: var(--bg-3); color: var(--text-3); border-color: var(--line); }
-.bm-nodata    { background: rgba(229,181,110,0.10); color: var(--warn); border-color: rgba(229,181,110,0.28); }
+.bm-nodata    { background: rgba(var(--tint-warn-rgb),0.10); color: var(--warn); border-color: rgba(var(--tint-warn-rgb),0.28); }
 
 /* Metrics summary row */
 .bm-metrics {
@@ -1769,7 +1769,7 @@ input, textarea { user-select: text; }
   font-size: 13px;
 }
 .bm-table tbody tr:last-child td { border-bottom: none; }
-.bm-table tbody tr:hover td { background: rgba(255,255,255,0.015); }
+.bm-table tbody tr:hover td { background: var(--overlay-015); }
 
 .bm-col-r { text-align: right; font-family: var(--mono); font-weight: 600; color: var(--text-0); }
 
@@ -1780,14 +1780,14 @@ input, textarea { user-select: text; }
   letter-spacing: 0.06em;
   padding: 2px 7px;
   border-radius: 4px;
-  background: rgba(107,168,196,0.10);
+  background: rgba(var(--tint-bank-rgb),0.10);
   color: var(--bank);
-  border: 1px solid rgba(107,168,196,0.22);
+  border: 1px solid rgba(var(--tint-bank-rgb),0.22);
 }
 
 .bm-age-ok    { font-family: var(--mono); font-size: 11px; color: var(--text-3); }
 .bm-age-stale { font-family: var(--mono); font-size: 11px; color: var(--danger); font-weight: 600; }
-.bm-row-stale td { background: rgba(217,119,87,0.035); }
+.bm-row-stale td { background: rgba(var(--tint-danger-rgb),0.035); }
 
 .bm-nil { color: var(--text-3); font-family: var(--mono); }
 
@@ -1813,11 +1813,11 @@ input, textarea { user-select: text; }
   border-top: 1px solid var(--line);
 }
 .bm-warn-stale {
-  background: rgba(217,119,87,0.07);
+  background: rgba(var(--tint-danger-rgb),0.07);
   color: var(--danger);
 }
 .bm-warn-info {
-  background: rgba(107,168,196,0.07);
+  background: rgba(var(--tint-bank-rgb),0.07);
   color: var(--text-1);
 }
 .bm-warn-icon { font-size: 14px; flex-shrink: 0; margin-top: 1px; }
@@ -1894,6 +1894,100 @@ input, textarea { user-select: text; }
   --sans: 'Arial Narrow', 'Aptos Narrow', Arial, Helvetica, sans-serif;
   --mono: 'Arial Narrow', 'Aptos Narrow', Arial, Helvetica, sans-serif;
   --display: 'Arial Narrow', 'Aptos Narrow', Arial, Helvetica, sans-serif;
+
+  /* ── Theme tokens ──
+     Colours this file used to write as literals. Each dark value below is
+     that exact literal, so the default (dark) theme renders as before;
+     themes.css overrides them for AMOLED and Ledger. */
+
+  /* Tint bases, "r,g,b", used as rgba(var(--x-rgb), alpha) with the alpha
+     at the use site. --accent-rgb / --bank-rgb / --broker-rgb equal
+     --accent / --bank / --broker; the --tint-* bases are the softer
+     originals the chips and pills were built on. */
+  --accent-rgb: 212,165,116;
+  --bank-rgb: 142,199,226;
+  --broker-rgb: 207,177,231;
+  --tint-success-rgb: 127,182,133;
+  --tint-warn-rgb: 229,181,110;
+  --tint-danger-rgb: 217,119,87;
+  --tint-bank-rgb: 107,168,196;
+  --tint-broker-rgb: 181,153,201;
+  --tint-portfolio-rgb: 125,167,217;
+  --tint-positions-rgb: 199,155,217;
+  --tint-info-rgb: 112,165,230;        /* AU IPO catalogue note */
+  --tint-ready-rgb: 123,200,124;       /* AU IPO "ready" banner */
+  --tint-caution-rgb: 229,177,88;      /* AU IPO warning banner + box */
+  --tint-prepared-rgb: 231,211,140;    /* AU IPO status chips: text rgb(), border rgba() */
+  --tint-submitted-rgb: 159,224,171;
+  --tint-failed-rgb: 255,183,183;
+
+  /* Neutral overlays: white on dark, ink on Ledger. The number is the dark
+     alpha in thousandths (--overlay-020 = rgba(255,255,255,0.02)). */
+  --overlay-015: rgba(255,255,255,0.015);
+  --overlay-018: rgba(255,255,255,0.018);
+  --overlay-020: rgba(255,255,255,0.02);
+  --overlay-025: rgba(255,255,255,0.025);
+  --overlay-030: rgba(255,255,255,0.03);
+  --overlay-040: rgba(255,255,255,0.04);
+  --overlay-045: rgba(255,255,255,0.045);
+  --overlay-050: rgba(255,255,255,0.05);
+  --overlay-055: rgba(255,255,255,0.055);
+  --overlay-060: rgba(255,255,255,0.06);
+  --overlay-070: rgba(255,255,255,0.07);
+  --overlay-080: rgba(255,255,255,0.08);
+  --overlay-090: rgba(255,255,255,0.09);
+  --overlay-120: rgba(255,255,255,0.12);
+  --overlay-140: rgba(255,255,255,0.14);
+
+  /* Shadows and the modal backdrop */
+  --shadow-panel: rgba(0,0,0,0.28);    /* sticky "stop" panel */
+  --shadow-toast: rgba(0,0,0,0.4);
+  --shadow-popover: rgba(0, 0, 0, 0.45); /* AU IPO member picker */
+  --shadow-card: rgba(0,0,0,0.5);      /* unlock card */
+  --shadow-modal: rgba(0,0,0,0.6);
+  --scrim: rgba(0,0,0,0.72);           /* behind modals */
+
+  /* Surfaces */
+  --backdrop-glow: #1a1d26;            /* unlock + splash radial centre */
+  --backdrop-base: #0b0c10;            /* unlock radial edge */
+  --sidebar-bg: #11151e;
+  --glass-bg: rgba(22, 26, 36, 0.96);  /* sticky "stop" panel */
+
+  /* Text on solid fills */
+  --on-accent: #1a1207;                /* .btn */
+  --on-solid: #1a1a1a;                 /* .btn-danger */
+
+  /* Bright figures (balances, P&L) */
+  --figure-positive: #b8f0bf;          /* savings, broker funds, gains */
+  --figure-deposit: #ffd290;
+  --figure-portfolio: #add0fb;
+  --figure-positions: #e0b7f4;
+  --figure-negative: #ffb39d;          /* losses */
+
+  /* AU IPO dialog */
+  --banner-ready-text: #c9f0cb;
+  --banner-caution-text: #f4d8a8;
+  --checkbox-accent: #5b88f8;
+
+  /* Custom <select> arrow. A data URI cannot contain var(), so the whole
+     image is the token. */
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%236b7280'/%3E%3C/svg%3E");
+
+  /* For inline styles in .tsx files. --text-muted, --surface-2 and --border
+     are already read there as var(--x, fallback); these values are those
+     fallbacks, so dark is unchanged. The rest equal inline literals, so a
+     literal can become var(--x) without changing dark. */
+  --text-muted: #888;
+  --surface-2: #23272e;
+  --border: #333;
+  --text-faint: #555;
+  --text-subtle: #666;
+  --text-dim: #777;
+  --signal-danger: #ef4444;
+  --signal-warn: #f59e0b;
+  --signal-ok: #22c55e;
+  --selected-bg: #3b82f6;              /* AU IPO Mainboard / SME toggle */
+  --on-selected: #fff;
 }
 
 body {
@@ -1903,7 +1997,7 @@ body {
 
 .app { grid-template-columns: 250px 1fr; }
 .main { padding: 20px 24px; }
-.sidebar { background: #11151e; }
+.sidebar { background: var(--sidebar-bg); }
 .brand {
   padding: 16px 18px 14px;
   margin-bottom: 6px;
@@ -1978,12 +2072,12 @@ body {
   font-weight: 700;
 }
 .btn-bank {
-  background: rgba(142, 199, 226, 0.13);
-  border-color: rgba(142, 199, 226, 0.48);
+  background: rgba(var(--bank-rgb), 0.13);
+  border-color: rgba(var(--bank-rgb), 0.48);
 }
 .btn-broker {
-  background: rgba(207, 177, 231, 0.13);
-  border-color: rgba(207, 177, 231, 0.44);
+  background: rgba(var(--broker-rgb), 0.13);
+  border-color: rgba(var(--broker-rgb), 0.44);
 }
 .btn-bulk {
   min-height: 24px;
@@ -2034,7 +2128,7 @@ body {
 }
 .bm-pill-muted {
   color: var(--text-1);
-  background: rgba(255,255,255,0.03);
+  background: var(--overlay-030);
 }
 .bm-strip {
   padding: 7px 10px 6px;
@@ -2136,24 +2230,24 @@ body {
   opacity: 0.82;
 }
 .bal-chip.savings {
-  color: #b8f0bf;
-  background: rgba(127,182,133,0.17);
-  border-color: rgba(127,182,133,0.4);
+  color: var(--figure-positive);
+  background: rgba(var(--tint-success-rgb),0.17);
+  border-color: rgba(var(--tint-success-rgb),0.4);
 }
 .bal-chip.deposit {
-  color: #ffd290;
-  background: rgba(229,181,110,0.18);
-  border-color: rgba(229,181,110,0.4);
+  color: var(--figure-deposit);
+  background: rgba(var(--tint-warn-rgb),0.18);
+  border-color: rgba(var(--tint-warn-rgb),0.4);
 }
 .bal-chip.portfolio {
-  color: #add0fb;
-  background: rgba(125,167,217,0.18);
-  border-color: rgba(125,167,217,0.38);
+  color: var(--figure-portfolio);
+  background: rgba(var(--tint-portfolio-rgb),0.18);
+  border-color: rgba(var(--tint-portfolio-rgb),0.38);
 }
 .bal-chip.positions {
-  color: #e0b7f4;
-  background: rgba(199,155,217,0.18);
-  border-color: rgba(199,155,217,0.38);
+  color: var(--figure-positions);
+  background: rgba(var(--tint-positions-rgb),0.18);
+  border-color: rgba(var(--tint-positions-rgb),0.38);
 }
 .bank-balance-age {
   color: var(--text-2);
@@ -2212,10 +2306,10 @@ body {
   flex-direction: column;
   width: 100%;
   min-width: 0;
-  border: 1px solid rgba(255,255,255,0.08);
+  border: 1px solid var(--overlay-080);
   border-radius: 5px;
   overflow: hidden;
-  background: rgba(255,255,255,0.02);
+  background: var(--overlay-020);
 }
 
 .account-metric-row {
@@ -2225,8 +2319,8 @@ body {
   gap: 6px;
   min-height: 20px;
   padding: 2px 6px;
-  border-bottom: 1px solid rgba(255,255,255,0.06);
-  background: rgba(255,255,255,0.015);
+  border-bottom: 1px solid var(--overlay-060);
+  background: var(--overlay-015);
 }
 
 .account-metric-row:last-child {
@@ -2256,35 +2350,35 @@ body {
 }
 
 .account-metric-row.savings .account-metric-number {
-  color: #b8f0bf;
+  color: var(--figure-positive);
 }
 
 .account-metric-row.deposit .account-metric-number {
-  color: #ffd290;
+  color: var(--figure-deposit);
 }
 
 .account-metric-row.portfolio .account-metric-number {
-  color: #add0fb;
+  color: var(--figure-portfolio);
 }
 
 .account-metric-row.positions .account-metric-number {
-  color: #e0b7f4;
+  color: var(--figure-positions);
 }
 
 .account-metric-row.savings {
-  background: rgba(127,182,133,0.08);
+  background: rgba(var(--tint-success-rgb),0.08);
 }
 
 .account-metric-row.deposit {
-  background: rgba(229,181,110,0.08);
+  background: rgba(var(--tint-warn-rgb),0.08);
 }
 
 .account-metric-row.portfolio {
-  background: rgba(125,167,217,0.08);
+  background: rgba(var(--tint-portfolio-rgb),0.08);
 }
 
 .account-metric-row.positions {
-  background: rgba(199,155,217,0.08);
+  background: rgba(var(--tint-positions-rgb),0.08);
 }
 
 .broker-metric-table .account-metric-row {
@@ -2377,9 +2471,9 @@ body {
 .account-table-wrap {
   width: 100%;
   overflow: hidden;
-  border: 1px solid rgba(255,255,255,0.09);
+  border: 1px solid var(--overlay-090);
   border-radius: 6px;
-  background: rgba(255,255,255,0.018);
+  background: var(--overlay-018);
 }
 
 .account-section-banks .account-table-wrap {
@@ -2409,8 +2503,8 @@ body {
 
 .account-table th {
   padding: 3px 5px;
-  background: rgba(255,255,255,0.045);
-  border-bottom: 1px solid rgba(255,255,255,0.08);
+  background: var(--overlay-045);
+  border-bottom: 1px solid var(--overlay-080);
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 700;
@@ -2422,7 +2516,7 @@ body {
 
 .account-table td {
   padding: 2px 5px;
-  border-bottom: 1px solid rgba(255,255,255,0.055);
+  border-bottom: 1px solid var(--overlay-055);
   vertical-align: middle;
   white-space: nowrap;
 }
@@ -2432,7 +2526,7 @@ body {
 }
 
 .account-table tbody tr:hover td {
-  background: rgba(255,255,255,0.018);
+  background: var(--overlay-018);
 }
 
 .bank-col-name { width: 96px; }
@@ -2471,14 +2565,14 @@ body {
 
 .bank-name-button {
   color: var(--bank);
-  background: rgba(142, 199, 226, 0.10);
-  border: 1px solid rgba(142, 199, 226, 0.38);
+  background: rgba(var(--bank-rgb), 0.10);
+  border: 1px solid rgba(var(--bank-rgb), 0.38);
 }
 
 .broker-name-button {
   color: var(--broker);
-  background: rgba(207, 177, 231, 0.10);
-  border: 1px solid rgba(207, 177, 231, 0.34);
+  background: rgba(var(--broker-rgb), 0.10);
+  border: 1px solid rgba(var(--broker-rgb), 0.34);
 }
 
 .account-name-button:disabled {
@@ -2534,11 +2628,11 @@ body {
 }
 
 .account-inline-metric.savings strong {
-  color: #b8f0bf;
+  color: var(--figure-positive);
 }
 
 .account-inline-metric.deposit strong {
-  color: #ffd290;
+  color: var(--figure-deposit);
 }
 
 .broker-table .account-number-cell {
@@ -2552,15 +2646,15 @@ body {
 }
 
 .account-number-cell.funds {
-  color: #b8f0bf;
+  color: var(--figure-positive);
 }
 
 .account-number-cell.portfolio {
-  color: #add0fb;
+  color: var(--figure-portfolio);
 }
 
 .account-number-cell.positions {
-  color: #e0b7f4;
+  color: var(--figure-positions);
 }
 
 .broker-portfolio-cell {
@@ -2695,12 +2789,12 @@ body {
 
 .portfolio-summary-value.pos,
 .portfolio-col-r.pos {
-  color: #b8f0bf;
+  color: var(--figure-positive);
 }
 
 .portfolio-summary-value.neg,
 .portfolio-col-r.neg {
-  color: #ffb39d;
+  color: var(--figure-negative);
 }
 
 .portfolio-scope-tabs {
@@ -2716,9 +2810,9 @@ body {
 }
 
 .portfolio-scope-tab.active {
-  background: rgba(207, 177, 231, 0.16);
+  background: rgba(var(--broker-rgb), 0.16);
   color: var(--text-0);
-  border-color: rgba(207, 177, 231, 0.35);
+  border-color: rgba(var(--broker-rgb), 0.35);
 }
 
 .portfolio-table-wrap {
@@ -2749,14 +2843,14 @@ body {
 
 .portfolio-table td {
   padding: 8px 10px;
-  border-bottom: 1px solid rgba(255,255,255,0.05);
+  border-bottom: 1px solid var(--overlay-050);
   color: var(--text-1);
   font-size: 12px;
   vertical-align: top;
 }
 
 .portfolio-table tbody tr:hover td {
-  background: rgba(255,255,255,0.02);
+  background: var(--overlay-020);
 }
 
 .portfolio-col-r {
@@ -2824,9 +2918,9 @@ body {
 
 .au-ipo-prefill-item {
   padding: 10px 12px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--overlay-080);
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--overlay-030);
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -2847,8 +2941,8 @@ body {
 .au-ipo-catalog-note {
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(112, 165, 230, 0.22);
-  background: rgba(112, 165, 230, 0.08);
+  border: 1px solid rgba(var(--tint-info-rgb), 0.22);
+  background: rgba(var(--tint-info-rgb), 0.08);
   color: var(--text-1);
   font-size: 12px;
 }
@@ -2858,7 +2952,7 @@ body {
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--overlay-030);
 }
 
 .au-ipo-summary-card.review {
@@ -2892,7 +2986,7 @@ body {
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--overlay-020);
 }
 
 .au-ipo-history-item > div:first-child {
@@ -2921,18 +3015,18 @@ body {
 }
 
 .au-ipo-status-prepared {
-  color: #e7d38c;
-  border-color: rgba(231, 211, 140, 0.35);
+  color: rgb(var(--tint-prepared-rgb));
+  border-color: rgba(var(--tint-prepared-rgb), 0.35);
 }
 
 .au-ipo-status-submitted {
-  color: #9fe0ab;
-  border-color: rgba(159, 224, 171, 0.35);
+  color: rgb(var(--tint-submitted-rgb));
+  border-color: rgba(var(--tint-submitted-rgb), 0.35);
 }
 
 .au-ipo-status-failed {
-  color: #ffb7b7;
-  border-color: rgba(255, 183, 183, 0.35);
+  color: rgb(var(--tint-failed-rgb));
+  border-color: rgba(var(--tint-failed-rgb), 0.35);
 }
 
 .au-ipo-review-grid {
@@ -2962,23 +3056,23 @@ body {
 }
 
 .au-ipo-ready-banner.ready {
-  background: rgba(123, 200, 124, 0.12);
-  border: 1px solid rgba(123, 200, 124, 0.3);
-  color: #c9f0cb;
+  background: rgba(var(--tint-ready-rgb), 0.12);
+  border: 1px solid rgba(var(--tint-ready-rgb), 0.3);
+  color: var(--banner-ready-text);
 }
 
 .au-ipo-ready-banner.warn {
-  background: rgba(229, 177, 88, 0.12);
-  border: 1px solid rgba(229, 177, 88, 0.28);
-  color: #f4d8a8;
+  background: rgba(var(--tint-caution-rgb), 0.12);
+  border: 1px solid rgba(var(--tint-caution-rgb), 0.28);
+  color: var(--banner-caution-text);
 }
 
 .au-ipo-warning-box {
   margin-top: 14px;
   padding: 12px 14px;
   border-radius: 12px;
-  border: 1px solid rgba(229, 177, 88, 0.28);
-  background: rgba(229, 177, 88, 0.08);
+  border: 1px solid rgba(var(--tint-caution-rgb), 0.28);
+  background: rgba(var(--tint-caution-rgb), 0.08);
 }
 
 .au-ipo-warning-list {
@@ -3021,7 +3115,7 @@ body {
   background: var(--bg-2, #1a1a24);
   border: 1px solid var(--line);
   border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 8px 24px var(--shadow-popover);
 }
 
 /* Scrollable inner list — footer never scrolls away */
@@ -3051,7 +3145,7 @@ body {
 
 .au-ipo-dropdown-family-select input[type="checkbox"] {
   flex-shrink: 0;
-  accent-color: #5b88f8;
+  accent-color: var(--checkbox-accent);
 }
 
 .au-ipo-dropdown-member {
@@ -3067,18 +3161,18 @@ body {
 }
 
 .au-ipo-dropdown-member:hover {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--overlay-060);
 }
 
 .au-ipo-dropdown-member input[type="checkbox"] {
   flex-shrink: 0;
-  accent-color: #5b88f8;
+  accent-color: var(--checkbox-accent);
 }
 
 .au-ipo-dropdown-footer {
   flex-shrink: 0;
   padding: 8px 14px 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid var(--overlay-070);
   background: var(--bg-2, #1a1a24);
 }
 
@@ -3098,7 +3192,7 @@ body {
   height: 32px;
   border-radius: 8px;
   border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--overlay-060);
   color: var(--text-0);
   font-size: 18px;
   line-height: 1;
@@ -3108,7 +3202,7 @@ body {
 }
 
 .lot-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--overlay-120);
 }
 
 .au-lot-input {
@@ -3187,8 +3281,8 @@ body {
   cursor: pointer;
   transition: background 100ms;
 }
-.mc-cell:hover  { background: rgba(255,255,255,0.05); }
-.mc-cell:active { background: rgba(212,165,116,0.16); }
+.mc-cell:hover  { background: var(--overlay-050); }
+.mc-cell:active { background: rgba(var(--accent-rgb),0.16); }
 .mc-cell.empty {
   color: var(--text-3);
   font-style: italic;
@@ -3200,7 +3294,7 @@ body {
   font-weight: 700;
   color: var(--accent);
   letter-spacing: 0.04em;
-  background: rgba(212,165,116,0.06);
+  background: rgba(var(--accent-rgb),0.06);
 }
 
 /* Modal sizes to its content (the banks/brokers tables drive the width).
@@ -3231,8 +3325,8 @@ body {
   background: var(--bg-1);
   min-width: 0;
 }
-.document-pill.pending { border-color: rgba(212,165,116,0.4); background: rgba(212,165,116,0.06); }
-.document-pill.removed { border-color: rgba(217,119,87,0.4); opacity: 0.7; }
+.document-pill.pending { border-color: rgba(var(--accent-rgb),0.4); background: rgba(var(--accent-rgb),0.06); }
+.document-pill.removed { border-color: rgba(var(--tint-danger-rgb),0.4); opacity: 0.7; }
 .document-pill-dot {
   width: 8px;
   height: 8px;
@@ -3303,7 +3397,7 @@ body {
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
-.spreadsheet tbody tr:hover { background: rgba(255,255,255,0.025); }
+.spreadsheet tbody tr:hover { background: var(--overlay-025); }
 .spreadsheet .family-cell {
   font-weight: 600;
   color: var(--accent);
@@ -3333,8 +3427,8 @@ body {
 
 /* Item 2: totals row — Bank total vs Overall */
 .grand-total-chip.total { color: var(--text-1); background: transparent; border-color: var(--line-2); }
-.grand-total-chip.outstanding { color: var(--danger); background: rgba(217,119,87,0.08); border-color: rgba(217,119,87,0.28); }
-.grand-total-chip.overall { color: var(--accent); background: rgba(212,165,116,0.12); border-color: rgba(212,165,116,0.45); }
+.grand-total-chip.outstanding { color: var(--danger); background: rgba(var(--tint-danger-rgb),0.08); border-color: rgba(var(--tint-danger-rgb),0.28); }
+.grand-total-chip.overall { color: var(--accent); background: rgba(var(--accent-rgb),0.12); border-color: rgba(var(--accent-rgb),0.45); }
 .grand-actions-row { margin-top: 8px; }
 
 /* Item 8: family rows — figures on one line, actions on their own line */
@@ -3354,9 +3448,9 @@ body {
 .danger-zone {
   margin-top: 22px;
   padding: 12px 14px;
-  border: 1px solid rgba(217,119,87,0.35);
+  border: 1px solid rgba(var(--tint-danger-rgb),0.35);
   border-radius: var(--radius);
-  background: rgba(217,119,87,0.05);
+  background: rgba(var(--tint-danger-rgb),0.05);
 }
 .danger-zone-title { font-weight: 600; color: var(--danger); margin-bottom: 4px; }
 .danger-zone-text { font-size: 12px; color: var(--text-1); line-height: 1.5; }
@@ -3364,7 +3458,7 @@ body {
   padding: 8px 10px; background: var(--bg-0); border: 1px solid var(--line);
   border-radius: var(--radius); color: var(--text-0); font-family: var(--mono);
 }
-.btn.btn-danger { background: var(--danger); color: #1a1a1a; border-color: var(--danger); }
+.btn.btn-danger { background: var(--danger); color: var(--on-solid); border-color: var(--danger); }
 .btn.btn-danger:disabled { opacity: 0.35; cursor: not-allowed; }
 
 /* Item 7: settings group at the foot of the sidebar */
@@ -3381,7 +3475,7 @@ body {
 .sidebar-settings-list button:disabled { opacity: 0.5; cursor: default; }
 
 /* Item 9: "Over" the family minimum is neutral, not an alarm */
-.bm-pill-over { color: var(--text-1); background: rgba(255,255,255,0.04); border-color: var(--line-2); }
+.bm-pill-over { color: var(--text-1); background: var(--overlay-040); border-color: var(--line-2); }
 
 /* Item 10: AU IPO picker — balance next to each member */
 .au-ipo-member-name { flex: 1; }

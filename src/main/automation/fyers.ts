@@ -1,5 +1,6 @@
 import { Page } from 'playwright';
 import { gotoFirstReachable, LoginAdapter, LoginCredentials } from './browser';
+import { notifyUserTurn } from './manualStep';
 
 // web.fyers.in stopped resolving (verified 2026-09-26). trade.fyers.in redirects
 // to login.fyers.in, which offers "Mobile number" (#mobile-code, tel) or
@@ -45,6 +46,14 @@ export const fyersAdapter: LoginAdapter = {
     } catch {}
 
     console.log('[Fyers] Credentials filled where possible. Complete the OTP/PIN step manually.');
+    // The rest of this login is the user's. (A bulk refresh closes this window
+    // straight away; userTurnAlerts.ts drops alerts for pages closed that fast.)
+    notifyUserTurn({
+      label: 'Fyers',
+      title: 'Finish logging in',
+      message: 'Type the OTP and PIN in the Fyers window to finish logging in.',
+      page,
+    });
     console.log('[Fyers] Browser remains open for IPO application.');
   },
 };

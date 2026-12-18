@@ -1,4 +1,4 @@
-﻿import { Fragment, useEffect, useState, useCallback, useRef, useMemo } from 'react';
+﻿import { Fragment, useEffect, useState, useCallback, useRef, useMemo, useId } from 'react';
 import { TOTP } from 'totp-generator';
 import auLogo from '../assets/logos/au.png';
 import yesLogo from '../assets/logos/yes.png';
@@ -18,6 +18,27 @@ import fyersLogo from '../assets/logos/fyers.png';
 import growwLogo from '../assets/logos/groww.png';
 import { MarketIntelPage } from './MarketIntel';
 import { DevCredit } from '../components/DevCredit';
+import { CountUp } from '../components/fx/CountUp';
+import { Sparkline } from '../components/fx/Sparkline';
+import { FreshnessRing } from '../components/fx/FreshnessRing';
+import { ChangeChip } from '../components/fx/ChangeChip';
+import { fireConfetti } from '../components/fx/confetti';
+import { playSound, speak, soundSpec, soundDuration, SOUND_NAMES, SOUND_LABELS, type SoundName } from '../fx/sound';
+import { getUiPrefs, setUiPrefs, useUiPref, useUiPrefs, type SoundPack, type ThemeName } from '../fx/prefs';
+import { applyTheme } from '../fx/theme';
+import { useReducedMotion } from '../fx/motion';
+import {
+  FAMILY_PALETTE, familyAccent, familyAccentStyle, familyPaletteIndex, hasFamilyAccentOverride,
+  setFamilyAccent, useFamilyAccents,
+} from '../fx/familyColor';
+import { greetingText, mainboardIpoLine, snapshotMissesOpenIssues, type IpoLike } from '../fx/greeting';
+import {
+  buildDailySeries, totalsAsOf, startOfLocalDay, localDateKey,
+  type BalanceObservation, type AccountRef, type AccountState, type Totals, type TotalsFn,
+} from '../fx/history';
+import { isSameLocalDay, parseTimestamp } from '../fx/time';
+import { changeChipText } from '../fx/change';
+import { useMinuteTick } from '../fx/ticker';
 
 // â"€â"€ Types â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
@@ -73,7 +94,9 @@ interface Member {
   banks: BankRow[];
   brokers: BrokerRow[];
 }
-interface Toast { id: number; kind: 'success' | 'error' | 'info'; text: string; }
+/** Summary of a finished bulk refresh, shown as "6 of 7 updated" in its toast. */
+interface ToastDone { fetched: number; total: number; tone: 'ok' | 'partial' | 'failed'; }
+interface Toast { id: number; kind: 'success' | 'error' | 'info'; text: string; done?: ToastDone; }
 interface GmailStatus {
   state: 'connected' | 'not_connected' | 'needs_reauth' | 'missing_credentials' | 'error';
   configured: boolean;
@@ -380,13 +403,22 @@ function isStale(iso: string | null | undefined): boolean {
   return Number.isFinite(t) && (Date.now() - t) / 86_400_000 > STALE_AFTER_DAYS;
 }
 
-function AgeCell({ iso }: { iso: string | null | undefined }) {
-  if (!iso) return <td className="account-time-cell">—</td>;
+/**
+ * The "Updated" cell. Amber while its row is being fetched (`pending`), then it
+ * fades back to its normal colour when a fresh figure lands (`fresh`; re-key
+ * the cell to replay that). A stale figure keeps its amber text and tooltip;
+ * the ⏱ glyph gave way to the freshness ring round the row's logo, and screen
+ * readers hear "(stale)" instead.
+ */
+function AgeCell({ iso, pending = false, fresh = false }: { iso: string | null | undefined; pending?: boolean; fresh?: boolean }) {
+  const fx = pending ? ' fx-updated-pending' : fresh ? ' fx-updated-fresh' : '';
+  if (!iso) return <td className={`account-time-cell${fx}`}>—</td>;
   const stale = isStale(iso);
   return (
-    <td className={`account-time-cell${stale ? ' is-stale' : ''}`}
+    <td className={`account-time-cell${stale ? ' is-stale' : ''}${fx}`}
       title={stale ? `Older than ${STALE_AFTER_DAYS} days — refresh before relying on it` : undefined}>
-      {stale ? '⏱ ' : ''}{formatAge(iso)}
+      {formatAge(iso)}
+      {stale && <span className="fx-sr-only"> (stale)</span>}
     </td>
   );
 }
@@ -541,7 +573,7 @@ function parseBrokerBalance(balance: string | null): BrokerBalanceParts {
 /** One member's broker money: free funds + equity holdings (portfolio value). */
 interface BrokerMoney { funds: number; holdings: number; byBroker: Array<{ code: string; funds: number | null; holdings: number | null }> }
 
-function computeMemberBrokerMoney(member: Member): BrokerMoney {
+function computeMemberBrokerMoney(member: Pick<Member, 'brokers'>): BrokerMoney {
   const out: BrokerMoney = { funds: 0, holdings: 0, byBroker: [] };
   for (const b of member.brokers) {
     if (!b.has_password) continue;
@@ -554,7 +586,7 @@ function computeMemberBrokerMoney(member: Member): BrokerMoney {
   return out;
 }
 
-function computeFamilyBrokerMoney(memberList: Member[]): { funds: number; holdings: number } {
+function computeFamilyBrokerMoney(memberList: Array<Pick<Member, 'brokers'>>): { funds: number; holdings: number } {
   return memberList.reduce((acc, m) => {
     const x = computeMemberBrokerMoney(m);
     return { funds: acc.funds + x.funds, holdings: acc.holdings + x.holdings };
@@ -562,7 +594,7 @@ function computeFamilyBrokerMoney(memberList: Member[]): { funds: number; holdin
 }
 
 /** Aggregate savings + deposit totals across all members of a family. */
-function computeFamilyParts(memberList: Member[]): BalanceParts {
+function computeFamilyParts(memberList: Array<Pick<Member, 'banks'>>): BalanceParts {
   return memberList.reduce((acc, m) => {
     m.banks.forEach(b => {
       const p = parseBalanceParts(b.balance, b.bank_code);
@@ -581,40 +613,330 @@ function computeFamilyParts(memberList: Member[]): BalanceParts {
  * + broker funds − loan/overdraft outstanding (Kotak). Earlier the bank-only sum
  * was labelled just "Total" and sat before Holdings, so it read as a grand total.
  */
-function TotalsRow({ parts, broker, className = 'grand-total-row' }: {
+function TotalsRow({ parts, broker, className = 'grand-total-row', trends = null, changes = null, animate = true }: {
   parts: BalanceParts;
   broker: { funds: number; holdings: number };
   className?: string;
+  /** Grand totals only: 30-day sparklines under Savings, Holdings and Overall. */
+  trends?: TotalsTrends | null;
+  /** Grand totals only: "since yesterday" chips for Holdings and Overall. */
+  changes?: TotalsChanges | null;
+  /** false: figures change without rolling or flashing (the grand row while families load). */
+  animate?: boolean;
 }) {
   const bankTotal = parts.savings + parts.deposit;
-  const overall = bankTotal + broker.holdings + broker.funds - parts.outstanding;
+  const overall = computeOverall(parts, broker);
   const anyBroker = broker.holdings > 0 || broker.funds !== 0;
   if (bankTotal <= 0 && !anyBroker && parts.outstanding <= 0) return null;
+  const money = (value: number) => (
+    <CountUp value={value} format={formatTableAmount} flash={animate} durationMs={animate ? undefined : 0} />
+  );
   return (
     <div className={className}>
       {parts.savings > 0 && (
-        <span className="grand-total-chip savings"><span className="chip-label">Savings</span>{formatTableAmount(parts.savings)}</span>
+        <TrendChip tone="savings" label="Savings" values={trends?.savings} labels={trends?.labels}>
+          <span className="grand-total-chip savings"><span className="chip-label">Savings</span>{money(parts.savings)}</span>
+        </TrendChip>
       )}
       {parts.deposit > 0 && (
-        <span className="grand-total-chip deposit"><span className="chip-label">FD</span>{formatTableAmount(parts.deposit)}</span>
+        <span className="grand-total-chip deposit"><span className="chip-label">FD</span>{money(parts.deposit)}</span>
       )}
       {parts.savings > 0 && parts.deposit > 0 && (
-        <span className="grand-total-chip total" title="Savings + FD (bank accounts only)"><span className="chip-label">Bank total</span>{formatTableAmount(bankTotal)}</span>
+        <span className="grand-total-chip total" title="Savings + FD (bank accounts only)"><span className="chip-label">Bank total</span>{money(bankTotal)}</span>
       )}
       {broker.holdings > 0 && (
-        <span className="grand-total-chip holdings" title="Equity holdings (latest portfolio value)"><span className="chip-label">Holdings</span>{formatTableAmount(broker.holdings)}</span>
+        <TrendChip tone="holdings" label="Holdings" values={trends?.holdings} labels={trends?.labels} delta={changes ? changes.holdings : null}>
+          <span className="grand-total-chip holdings" title="Equity holdings (latest portfolio value)"><span className="chip-label">Holdings</span>{money(broker.holdings)}</span>
+        </TrendChip>
       )}
       {broker.funds !== 0 && (
-        <span className="grand-total-chip funds" title="Free funds in broker accounts"><span className="chip-label">Broker funds</span>{formatTableAmount(broker.funds)}</span>
+        <span className="grand-total-chip funds" title="Free funds in broker accounts"><span className="chip-label">Broker funds</span>{money(broker.funds)}</span>
       )}
       {parts.outstanding > 0 && (
-        <span className="grand-total-chip outstanding" title="Loan / overdraft outstanding (Kotak) — subtracted from Overall"><span className="chip-label">Loan O/S</span>{formatTableAmount(parts.outstanding)}</span>
+        <span className="grand-total-chip outstanding" title="Loan / overdraft outstanding (Kotak) — subtracted from Overall"><span className="chip-label">Loan O/S</span>{money(parts.outstanding)}</span>
       )}
       {(anyBroker || parts.outstanding > 0) && (
-        <span className="grand-total-chip overall" title="Bank total + holdings + broker funds − loan outstanding"><span className="chip-label">Overall</span>{formatTableAmount(overall)}</span>
+        <TrendChip tone="overall" label="Overall" values={trends?.overall} labels={trends?.labels} delta={changes ? changes.overall : null}>
+          <span className="grand-total-chip overall" title="Bank total + holdings + broker funds − loan outstanding"><span className="chip-label">Overall</span>{money(overall)}</span>
+        </TrendChip>
       )}
     </div>
   );
+}
+
+/** "Overall" exactly as the totals chips work it out; the balance history reuses it. */
+function computeOverall(parts: BalanceParts, broker: { funds: number; holdings: number }): number {
+  const bankTotal = parts.savings + parts.deposit;
+  return bankTotal + broker.holdings + broker.funds - parts.outstanding;
+}
+
+/** Daily grand totals for the sparklines: oldest day first, today (the live figures) last. */
+interface TotalsTrends { labels: string[]; savings: number[]; holdings: number[]; overall: number[]; }
+/** Live figure minus the figure at the end of yesterday; null = not enough history. */
+interface TotalsChanges { holdings: number | null; overall: number | null; }
+
+/** "₹1,23,456" / "-₹5,000" (whole rupees, like the chips). */
+function formatRupees(n: number): string {
+  const s = formatTableAmount(n);
+  return s.startsWith('-') ? `-₹${s.slice(1)}` : `₹${s}`;
+}
+
+/**
+ * A totals chip with its 30-day sparkline underneath and, for Holdings and
+ * Overall, the change since yesterday below that. With no history (or under
+ * two days of it) it is the bare chip, exactly as before.
+ */
+function TrendChip({ tone, label, values, labels, delta, children }: {
+  tone: 'savings' | 'holdings' | 'overall';
+  label: string;
+  values?: number[];
+  labels?: string[];
+  delta?: number | null;
+  children: React.ReactNode;
+}) {
+  const line = values && values.length >= 2 ? values : null;
+  const change = delta === undefined ? null : changeChipText(delta, formatRupees);
+  if (!line && !change) return <>{children}</>;
+  const from = line && labels?.[0] ? ` on ${labels[0]}` : '';
+  return (
+    <span className={`fx-chip-trend ${tone}`}>
+      {children}
+      {line && (
+        <Sparkline
+          values={line}
+          labels={labels}
+          formatValue={formatRupees}
+          ariaLabel={`${label}, last ${line.length} days: ${formatRupees(line[0])}${from}, ${formatRupees(line[line.length - 1])} today`}
+        />
+      )}
+      {change && <ChangeChip delta={delta ?? null} format={formatRupees} />}
+    </span>
+  );
+}
+
+// ── Balance history (sparklines, "since yesterday") ─────────────────────────
+
+/** Days of history to ask main for: the 30 on the sparkline plus one before them. */
+const HISTORY_FETCH_DAYS = 31;
+const TREND_DAYS = 30;
+/** A live figure this much newer than its last observation counts as a new reading. */
+const LIVE_NEWER_MARGIN_MS = 5_000;
+/** History is re-read this long after a fetch (a burst of fetches → one read). */
+const HISTORY_REFRESH_DELAY_MS = 1_500;
+/** How long a row shows its ✓ after a fresh figure (the ✓ fades out by ~2.7 s). */
+const JUST_UPDATED_MS = 2_800;
+/** Gold sheen on the AU IPO button after a bid is filed (two 1.2 s passes). */
+const AU_BID_SHINE_MS = 2_500;
+
+/** 'YYYY-MM-DD' (a local day) → "17 Dec". */
+function formatTrendDay(key: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key);
+  if (!m) return key;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+    .toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
+
+/**
+ * History totals with the chips' own rules: each account state becomes a bank
+ * or broker row and goes through computeFamilyParts / computeFamilyBrokerMoney
+ * (parseBalanceParts, parseBrokerBalance, latestBrokerPortfolio), and Overall is
+ * computeOverall. `codes` maps "BANK:<id>" / "BROKER:<id>" to the bank or
+ * broker code (Kotak's code makes it a loan account).
+ */
+function makeHistoryTotals(codes: Map<string, string>): TotalsFn {
+  return (states: AccountState[]): Totals => {
+    const banks: BankRow[] = [];
+    const brokers: BrokerRow[] = [];
+    for (const s of states) {
+      const code = codes.get(`${s.kind}:${s.accountId}`) ?? '';
+      if (s.kind === 'BANK') {
+        banks.push({ id: s.accountId, bank_code: code, account_last4: null, balance: s.balance, balance_fetched_at: s.balanceAt, has_password: 1 });
+      } else {
+        brokers.push({
+          id: s.accountId, broker_code: code, has_password: 1,
+          balance: s.balance, balance_fetched_at: s.balanceAt,
+          portfolio_value: s.reportValue, portfolio_fetched_at: s.reportAt,
+        });
+      }
+    }
+    const parts = computeFamilyParts([{ banks }]);
+    const broker = computeFamilyBrokerMoney([{ brokers }]);
+    return { savings: parts.savings, holdings: broker.holdings, overall: computeOverall(parts, broker) };
+  };
+}
+
+/**
+ * 30-day lines and "since yesterday" changes for the grand totals chips.
+ *
+ * Covers exactly the accounts those chips count: every bank account and every
+ * broker account with saved credentials, in the families shown. Main's history
+ * is filled in from the live rows where it has a gap (an account it never saw,
+ * or a live figure newer than its last observation): without that, such an
+ * account would be missing from "yesterday" and its whole balance would read as
+ * a change. Filled-in points never reach back before main's first real one.
+ * Today's point is the live chips. Nothing shows until main has history for at
+ * least one of these accounts.
+ */
+function grandHistory(
+  observations: readonly BalanceObservation[],
+  families: Family[],
+  members: Record<number, Member[]>,
+  live: Totals,
+  now: Date,
+): { trends: TotalsTrends | null; changes: TotalsChanges | null } {
+  const none = { trends: null, changes: null };
+  const accounts: AccountRef[] = [];
+  const codes = new Map<string, string>();
+  const liveRows: Array<{
+    kind: 'BANK' | 'BROKER'; accountId: number; memberId: number; code: string;
+    balance: string | null; balanceAt: string | null; report: number | null; reportAt: string | null;
+  }> = [];
+  for (const f of families) {
+    for (const m of members[f.id] || []) {
+      for (const b of m.banks) {
+        accounts.push({ kind: 'BANK', accountId: b.id });
+        codes.set(`BANK:${b.id}`, b.bank_code);
+        liveRows.push({ kind: 'BANK', accountId: b.id, memberId: m.id, code: b.bank_code, balance: b.balance, balanceAt: b.balance_fetched_at, report: null, reportAt: null });
+      }
+      for (const b of m.brokers) {
+        if (!b.has_password) continue;
+        accounts.push({ kind: 'BROKER', accountId: b.id });
+        codes.set(`BROKER:${b.id}`, b.broker_code);
+        liveRows.push({
+          kind: 'BROKER', accountId: b.id, memberId: m.id, code: b.broker_code,
+          balance: b.balance, balanceAt: b.balance_fetched_at,
+          report: b.portfolio_value ?? null, reportAt: b.portfolio_fetched_at ?? null,
+        });
+      }
+    }
+  }
+  if (!accounts.length) return none;
+
+  // Newest real observation per account and series ("B" balance, "R" report),
+  // and the earliest real one of any listed account.
+  const listed = new Set(accounts.map(a => `${a.kind}:${a.accountId}`));
+  const newest = new Map<string, number>();
+  let first = Infinity;
+  for (const o of observations) {
+    // The same entries fx/history.ts would use, so `first` matches its own.
+    const kind = o.kind === 'BANK' ? 'BANK' : o.kind === 'BROKER' || o.kind === 'BROKER_REPORT' ? 'BROKER' : null;
+    if (!kind) continue;
+    if (o.kind === 'BROKER_REPORT' ? !Number.isFinite(o.portfolioValue) : typeof o.balance !== 'string') continue;
+    const key = `${kind}:${o.accountId}`;
+    if (!listed.has(key)) continue;
+    const t = parseTimestamp(o.at);
+    if (!Number.isFinite(t)) continue;
+    const seriesKey = `${o.kind === 'BROKER_REPORT' ? 'R' : 'B'}:${key}`;
+    const prev = newest.get(seriesKey);
+    if (prev === undefined || t > prev) newest.set(seriesKey, t);
+    if (t < first) first = t;
+  }
+  if (!Number.isFinite(first)) return none;
+
+  const filled: BalanceObservation[] = [];
+  const fillAt = (seriesKey: string, liveAt: string | null): string | null => {
+    const t = parseTimestamp(liveAt);
+    const seen = newest.get(seriesKey);
+    if (seen === undefined) return new Date(Number.isFinite(t) ? Math.max(t, first) : first).toISOString();
+    return Number.isFinite(t) && t > seen + LIVE_NEWER_MARGIN_MS ? new Date(t).toISOString() : null;
+  };
+  for (const r of liveRows) {
+    const key = `${r.kind}:${r.accountId}`;
+    if (r.balance) {
+      const at = fillAt(`B:${key}`, r.balanceAt);
+      if (at) filled.push({ kind: r.kind, accountId: r.accountId, memberId: r.memberId, code: r.code, balance: r.balance, at });
+    }
+    if (r.report !== null && Number.isFinite(r.report)) {
+      const at = fillAt(`R:${key}`, r.reportAt);
+      if (at) filled.push({ kind: 'BROKER_REPORT', accountId: r.accountId, memberId: r.memberId, code: r.code, portfolioValue: r.report, at });
+    }
+  }
+  const all = filled.length ? [...observations, ...filled] : observations;
+
+  const totals = makeHistoryTotals(codes);
+  const series = buildDailySeries(all, accounts, totals, { days: TREND_DAYS, now });
+  const todayKey = localDateKey(now);
+  if (series.length && series[series.length - 1].date === todayKey) {
+    series[series.length - 1] = { date: todayKey, savings: live.savings, holdings: live.holdings, overall: live.overall };
+  }
+  const trends: TotalsTrends | null = series.length >= 2
+    ? {
+        labels: series.map(p => formatTrendDay(p.date)),
+        savings: series.map(p => p.savings),
+        holdings: series.map(p => p.holdings),
+        overall: series.map(p => p.overall),
+      }
+    : null;
+  const yesterday = totalsAsOf(all, accounts, totals, new Date(startOfLocalDay(now).getTime() - 1));
+  const changes: TotalsChanges | null = yesterday
+    ? { holdings: live.holdings - yesterday.holdings, overall: live.overall - yesterday.overall }
+    : null;
+  return { trends, changes };
+}
+
+/**
+ * "Fresh today ✓": shown while every timestamp given falls on today's local
+ * date. Re-checks on the shared minute tick, so it goes after midnight even
+ * when nothing else re-renders.
+ */
+function FreshTodayBadge({ stamps, text, title }: { stamps: Array<string | null | undefined>; text: string; title: string }) {
+  const now = useMinuteTick();
+  if (!stamps.length || !stamps.every(s => isSameLocalDay(s, now))) return null;
+  return <span className="fx-badge-fresh" title={title}>{text}</span>;
+}
+
+/**
+ * Fetch times of every saved account (has_password) of these members — for a
+ * broker the time its Updated cell shows — and how many members have one.
+ */
+function freshnessOfMembers(memberList: Array<Pick<Member, 'banks' | 'brokers'>>): { members: number; stamps: Array<string | null> } {
+  let withAccounts = 0;
+  const stamps: Array<string | null> = [];
+  for (const m of memberList) {
+    const before = stamps.length;
+    for (const b of m.banks) {
+      if (b.has_password) stamps.push(b.balance_fetched_at);
+    }
+    for (const b of m.brokers) {
+      if (!b.has_password) continue;
+      const bp = parseBrokerBalance(b.balance);
+      stamps.push(latestBrokerPortfolio(bp.portfolio, b.balance_fetched_at, b.portfolio_value, b.portfolio_fetched_at).updatedAt);
+    }
+    if (stamps.length > before) withAccounts += 1;
+  }
+  return { members: withAccounts, stamps };
+}
+
+/** Bank / broker logo, initials when the image is missing. `pulse` while its row is being fetched. */
+function LogoThumb({ kind, code, pulse = false }: { kind: 'bank' | 'broker'; code: string; pulse?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const initials = kind === 'bank'
+    ? (BANK_THUMB[code] || code.slice(0, 2))
+    : (BROKER_THUMB[code] || code.slice(0, 2));
+  const src = kind === 'bank' ? BANK_LOGO_SRC[code] : BROKER_LOGO_SRC[code];
+
+  return (
+    <span className={`thumb thumb-${kind} thumb-${code.toLowerCase()}${pulse ? ' fx-logo-pulse' : ''}`}>
+      {!failed && src ? (
+        <img
+          className="thumb-logo"
+          src={src}
+          alt={`${code} logo`}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span className="thumb-fallback">{initials}</span>
+      )}
+    </span>
+  );
+}
+
+/** Class names joined, or undefined when there are none (no empty class attribute). */
+function cx(...names: Array<string | false | null | undefined>): string | undefined {
+  const joined = names.filter(Boolean).join(' ');
+  return joined || undefined;
 }
 
 /** Format a number in Indian Rupee notation: ₹2,08,141.37 */
@@ -719,7 +1041,11 @@ type Modal =
   | { type: 'backup-settings' }
   | { type: 'restore-backup' }
   | { type: 'sync-conflict' }
-  | { type: 'member-card'; memberId: number; memberName: string };
+  | { type: 'member-card'; memberId: number; memberName: string }
+  | { type: 'appearance'; focus?: AppearanceFocus };
+
+/** Which part of the Appearance & sound dialog takes the keyboard focus when it opens. */
+type AppearanceFocus = 'theme' | 'name';
 
 interface SyncConflictInfo {
   detectedAt: string;
@@ -810,6 +1136,8 @@ export default function Dashboard() {
   const [familyName,      setFamilyName]      = useState('');
   const [familyDeleteText, setFamilyDeleteText] = useState('');
   const [familyMinBalance, setFamilyMinBalance] = useState('');
+  // Edit Family → Colour: the chosen hex, or null for the family's default. Applied on Save.
+  const [familyColorDraft, setFamilyColorDraft] = useState<string | null>(null);
   const [memberForm,    setMemberForm]    = useState<MemberForm>(emptyMemberForm());
   const [saving,        setSaving]        = useState(false);
   const [bankToAdd,     setBankToAdd]     = useState('');
@@ -858,13 +1186,93 @@ export default function Dashboard() {
   // even though it is registered once (avoids stale closure over state).
   const auIpoQueueRef      = useRef<Array<{member: Member; family: Family}>>([]);
   const auIpoQueueIndexRef = useRef(0);
+  // FX: rows that just got a fresh figure ("bank-<id>" / "broker-<id>") → a
+  // token that re-keys the row's ✓ and Updated cell so they replay each time.
+  const [justUpdated, setJustUpdated] = useState<Record<string, number>>({});
+  const justUpdatedSeq = useRef(0);
+  // FX: balance history behind the grand totals' sparklines and change chips.
+  const [observations, setObservations] = useState<BalanceObservation[]>([]);
+  const historySeq = useRef(0);
+  // FX: gold sheen on the AU IPO button after a bid is filed (seq re-keys it to replay).
+  const [auBidShine, setAuBidShine] = useState({ on: false, seq: 0 });
+  // FX timers by name, all cleared on unmount.
+  const fxTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const fxMounted = useRef(true);
+  // FX: each family's accent colour (sidebar dot, card and page-head edge).
+  const accentOf = useFamilyAccents();
   // â"€â"€ Data loading â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
-  const showToast = useCallback((kind: Toast['kind'], text: string) => {
+  // `durationMs` (default 4 s) keeps a toast up longer, e.g. "SBI needs you in the browser".
+  const showToast = useCallback((kind: Toast['kind'], text: string, extra?: { done?: ToastDone; durationMs?: number }) => {
     const id = Date.now() + Math.random();
-    setToasts(t => [...t, { id, kind, text }]);
-    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 4000);
+    setToasts(t => [...t, { id, kind, text, done: extra?.done }]);
+    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), extra?.durationMs ?? 4000);
   }, []);
+
+  // ── FX: timers, "just updated" rows, balance history ──────────────────────
+
+  useEffect(() => {
+    fxMounted.current = true;
+    const timers = fxTimers.current;
+    return () => {
+      fxMounted.current = false;
+      timers.forEach(t => clearTimeout(t));
+      timers.clear();
+    };
+  }, []);
+
+  /** Run `fn` after `ms`, replacing a pending timer of the same name. Never after unmount. */
+  const fxLater = useCallback((name: string, ms: number, fn: () => void) => {
+    const timers = fxTimers.current;
+    const pending = timers.get(name);
+    if (pending) clearTimeout(pending);
+    timers.set(name, setTimeout(() => {
+      timers.delete(name);
+      if (fxMounted.current) fn();
+    }, Math.max(0, ms)));
+  }, []);
+
+  /** A row got a fresh figure: ✓ by its name and its Updated cell fading back from amber. */
+  const markJustUpdated = useCallback((rowKey: string) => {
+    const token = ++justUpdatedSeq.current;
+    setJustUpdated(prev => ({ ...prev, [rowKey]: token }));
+    fxLater(`updated:${rowKey}`, JUST_UPDATED_MS, () => {
+      setJustUpdated(prev => {
+        if (prev[rowKey] !== token) return prev;
+        const next = { ...prev };
+        delete next[rowKey];
+        return next;
+      });
+    });
+  }, [fxLater]);
+
+  const loadHistory = useCallback(async () => {
+    const seq = ++historySeq.current;
+    try {
+      const list = await window.api.history.observations(HISTORY_FETCH_DAYS);
+      if (seq === historySeq.current && fxMounted.current) setObservations(Array.isArray(list) ? list : []);
+    } catch {
+      // Decoration only: the chips keep showing the live figures.
+    }
+  }, []);
+
+  /** Re-read the history shortly after a fetch (several fetches in a row → one read). */
+  const scheduleHistoryRefresh = useCallback(() => {
+    fxLater('history', HISTORY_REFRESH_DELAY_MS, () => { void loadHistory(); });
+  }, [fxLater, loadHistory]);
+
+  useEffect(() => {
+    void loadHistory();
+    // A pull from the other PC replaces the vault; its balance history comes with it.
+    const offSynced = window.api.events.onAutoSynced(() => scheduleHistoryRefresh());
+    return () => { offSynced(); };
+  }, [loadHistory, scheduleHistoryRefresh]);
+
+  /** Gold sheen on the AU IPO button for a moment after a bid is filed. */
+  const shineAuIpoButton = useCallback(() => {
+    setAuBidShine(s => ({ on: true, seq: s.seq + 1 }));
+    fxLater('au-bid-shine', AU_BID_SHINE_MS, () => setAuBidShine(s => ({ ...s, on: false })));
+  }, [fxLater]);
 
   const copyText = useCallback(async (label: string, value: string | null | undefined) => {
     if (!value) {
@@ -931,6 +1339,11 @@ export default function Dashboard() {
   function openChangeMasterPassword() {
     setPasswordChangeForm({ current: '', next: '', confirm: '' });
     setModal({ type: 'change-master-password' });
+  }
+
+  /** Appearance & sound: theme, motion, sounds, desktop alerts, greeting name. */
+  function openAppearance(focus: AppearanceFocus = 'theme') {
+    setModal({ type: 'appearance', focus });
   }
 
   async function lockVault() {
@@ -1070,8 +1483,36 @@ export default function Dashboard() {
         return changed ? next : prev;
       });
       showToast('success', `Balance refreshed . ${balance}`);
+      markJustUpdated(`${kind === 'BANK' ? 'bank' : 'broker'}-${accountId}`);
+      playSound(kind === 'BANK' ? 'success-bank' : 'success-broker');
+      scheduleHistoryRefresh();
     });
     return () => { if (typeof unsub === 'function') unsub(); };
+  }, []);
+
+  // "Your turn": a bank or broker window is waiting for an OTP, a CAPTCHA or a
+  // security step. Main has already throttled the alert, shown the Windows
+  // notification and flashed the taskbar (when that setting is on); here: the
+  // sound (when a pack is on) and a toast that stays up longer than usual.
+  useEffect(() => {
+    const off = window.api.events.onUserTurn(e => {
+      playSound('your-turn');
+      showToast('info', `${e.label} needs you in the browser — ${e.title}`, { durationMs: USER_TURN_TOAST_MS });
+    });
+    return () => { if (typeof off === 'function') off(); };
+  }, [showToast]);
+
+  // Sound packs: a soft click when a main action button is pressed. One
+  // listener for the whole page; playSound stays silent while sounds are Off.
+  useEffect(() => {
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 || !e.isPrimary) return;
+      const button = e.target instanceof Element ? e.target.closest(CLICK_SOUND_SELECTOR) : null;
+      if (!button || button.matches(':disabled, [aria-disabled="true"]')) return;
+      playSound('click');
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
   }, []);
 
   // True while a *user-initiated* update check is in flight, so we can show
@@ -1348,6 +1789,7 @@ export default function Dashboard() {
     setFamilyName(f.family_name);
     setFamilyMinBalance(f.min_balance ? String(f.min_balance) : '');
     setFamilyDeleteText('');
+    setFamilyColorDraft(hasFamilyAccentOverride(f.id) ? familyAccent(f.id) : null);
     setModal({ type: 'edit-family', family: f });
   }
 
@@ -1361,6 +1803,8 @@ export default function Dashboard() {
         showToast('success', 'Family added');
       } else if (modal.type === 'edit-family') {
         await window.api.families.update(modal.family.id, familyName.trim(), undefined, minBal);
+        // The colour is a per-PC display preference (localStorage), not vault data.
+        setFamilyAccent(modal.family.id, familyColorDraft);
         showToast('success', 'Family updated');
       }
       await loadFamilies();
@@ -1619,13 +2063,23 @@ export default function Dashboard() {
       if (result.ok) {
         if (!silent) showToast('success', `${bank.bank_code} - logged in${result.balance ? ` . ${result.balance}` : ''}`);
         patchBankResult(memberId, bank, familyId, result);
+        if (result.balance) {
+          markJustUpdated(key);
+          scheduleHistoryRefresh();
+          // A bulk run chimes once at the end instead of for every row.
+          if (!silent) playSound('success-bank');
+        }
       } else if (!silent) {
         showToast('error', `${bank.bank_code}: ${result.error}`);
+        playSound('error');
       }
       return result;
     } catch (e: any) {
       const message = e?.message || String(e);
-      if (!silent) showToast('error', `${bank.bank_code}: ${message}`);
+      if (!silent) {
+        showToast('error', `${bank.bank_code}: ${message}`);
+        playSound('error');
+      }
       return { ok: false, error: message };
     } finally {
       setBusy(null);
@@ -1648,13 +2102,22 @@ export default function Dashboard() {
           ? `${broker.broker_code} refreshed${result.balance ? ` . ${result.balance}` : ''}`
           : `${broker.broker_code} - logged in`);
         patchBrokerResult(memberId, broker, familyId, result);
+        if (result.balance) {
+          markJustUpdated(key);
+          scheduleHistoryRefresh();
+          if (!silent) playSound('success-broker');
+        }
       } else if (!silent) {
         showToast('error', `${broker.broker_code}: ${result.error}`);
+        playSound('error');
       }
       return result;
     } catch (e: any) {
       const message = e?.message || String(e);
-      if (!silent) showToast('error', `${broker.broker_code}: ${message}`);
+      if (!silent) {
+        showToast('error', `${broker.broker_code}: ${message}`);
+        playSound('error');
+      }
       return { ok: false, error: message };
     } finally {
       setBusy(null);
@@ -1680,13 +2143,19 @@ export default function Dashboard() {
           `${broker.broker_code} portfolio saved as ${result.fileName || 'portfolio-report'}${parsedNote}`
         );
         await loadMembers(familyId);
+        // Chime and ✓ together with the new portfolio figure.
+        playSound('success-broker');
+        markJustUpdated(`broker-${broker.id}`);
+        scheduleHistoryRefresh();
       } else {
         showToast('error', `${broker.broker_code}: ${result?.error || 'Portfolio download failed'}`);
+        playSound('error');
       }
       return result;
     } catch (e: any) {
       const message = e?.message || String(e);
       showToast('error', `${broker.broker_code}: ${message}`);
+      playSound('error');
       return { ok: false, error: message };
     } finally {
       setBusy(null);
@@ -1967,6 +2436,8 @@ export default function Dashboard() {
         ? `AU bid submitted. Ref: ${result.bankReference}`
         : 'AU bid submitted. Check the AU window for the final acknowledgement.';
       showToast('success', successMsg);
+      playSound('ka-ching');
+      shineAuIpoButton();
       setModal({ type: 'none' });
       setPreparedAuBid(null);
       const nextIdx = auIpoQueueIndex + 1;
@@ -2069,6 +2540,36 @@ export default function Dashboard() {
     await openPrepareAuBid(queue[0].member, queue[0].family);
   }
 
+  /**
+   * End of a bulk refresh that ran to the end (not stopped): its final toast
+   * leads with "<fetched> of <total> updated", then one 'all-done' chime
+   * ('error' when every account failed), the count spoken aloud when that
+   * setting is on, and confetti + 'celebrate' when nothing failed. `fetched`
+   * counts accounts that came back with a balance; `ok` successful logins.
+   */
+  function finishBulkRun(kind: Toast['kind'], text: string, run: { fetched: number; total: number; ok: number; failed: number }) {
+    const allFailed = run.ok === 0 && run.failed > 0;
+    const tone: ToastDone['tone'] = allFailed ? 'failed'
+      : run.failed > 0 || run.fetched < run.total ? 'partial'
+      : 'ok';
+    showToast(kind, text, { done: { fetched: run.fetched, total: run.total, tone } });
+
+    const pack = getUiPrefs().soundPack;
+    const lengthMs = (name: SoundName) => (pack === 'off' ? 0 : Math.round(soundDuration(soundSpec(name, pack)) * 1000));
+    const chime: SoundName = allFailed ? 'error' : 'all-done';
+    playSound(chime);
+    let quietAfterMs = lengthMs(chime);
+    if (run.failed === 0 && run.ok > 0 && run.fetched > 0) {
+      fireConfetti();
+      const celebrateAt = Math.round(lengthMs(chime) * 0.8); // overlaps the chime's tail
+      fxLater('celebrate', celebrateAt, () => playSound('celebrate'));
+      quietAfterMs = Math.max(quietAfterMs, celebrateAt + lengthMs('celebrate'));
+    }
+    // Speak once the chimes are done, so the voice does not talk over them.
+    fxLater('speak-summary', quietAfterMs, () => speak(`${run.fetched} of ${run.total} updated`));
+    scheduleHistoryRefresh();
+  }
+
   async function runFamilyBankLogins(family: Family) {
     if (loginBusy) {
       showToast('info', 'Another bank or broker login is already in progress.');
@@ -2091,6 +2592,7 @@ export default function Dashboard() {
     showToast('info', `Running bank logins for ${targets.length} account${targets.length === 1 ? '' : 's'} in ${family.family_name}...`);
 
     let successCount = 0;
+    let fetched = 0;
     const failures: string[] = [];
 
     try {
@@ -2098,6 +2600,7 @@ export default function Dashboard() {
         if (bulkWasStopped()) break;
         const result: any = await loginBank(member.id, bank, family.id, { silent: true });
         if (bulkWasStopped()) break;
+        if (result?.balance) fetched += 1;
         if (result?.ok) successCount += 1;
         else failures.push(`${member.full_name} (${bank.bank_code})${result?.error ? `: ${result.error}` : ''}`);
       }
@@ -2112,13 +2615,14 @@ export default function Dashboard() {
       return;
     }
 
+    const run = { fetched, total: targets.length, ok: successCount, failed: failures.length };
     if (failures.length === 0) {
-      showToast('success', `Completed bank login for ${successCount} account${successCount === 1 ? '' : 's'} in ${family.family_name}.`);
+      finishBulkRun('success', `Completed bank login for ${successCount} account${successCount === 1 ? '' : 's'} in ${family.family_name}.`, run);
       return;
     }
 
     const preview = failures.slice(0, 2).join('; ');
-    showToast('error', `Banks finished: ${successCount} success, ${failures.length} failed${preview ? `. ${preview}${failures.length > 2 ? '...' : ''}` : ''}`);
+    finishBulkRun('error', `Banks finished: ${successCount} success, ${failures.length} failed${preview ? `. ${preview}${failures.length > 2 ? '...' : ''}` : ''}`, run);
   }
 
   async function runFamilyAuBankRefresh(family: Family) {
@@ -2143,6 +2647,7 @@ export default function Dashboard() {
     showToast('info', `Refreshing AU balances for ${targets.length} account${targets.length === 1 ? '' : 's'} in ${family.family_name}...`);
 
     let successCount = 0;
+    let fetched = 0;
     const failures: string[] = [];
 
     try {
@@ -2150,6 +2655,7 @@ export default function Dashboard() {
         if (bulkWasStopped()) break;
         const result: any = await loginBank(member.id, bank, family.id, { silent: true, closeAfterFetch: true });
         if (bulkWasStopped()) break;
+        if (result?.balance) fetched += 1;
         if (result?.ok) successCount += 1;
         else failures.push(`${member.full_name} (${bank.bank_code})${result?.error ? `: ${result.error}` : ''}`);
       }
@@ -2164,13 +2670,14 @@ export default function Dashboard() {
       return;
     }
 
+    const run = { fetched, total: targets.length, ok: successCount, failed: failures.length };
     if (failures.length === 0) {
-      showToast('success', `Refreshed AU balances for ${successCount} account${successCount === 1 ? '' : 's'} in ${family.family_name}.`);
+      finishBulkRun('success', `Refreshed AU balances for ${successCount} account${successCount === 1 ? '' : 's'} in ${family.family_name}.`, run);
       return;
     }
 
     const preview = failures.slice(0, 2).join('; ');
-    showToast('error', `AU refresh finished: ${successCount} success, ${failures.length} failed${preview ? `. ${preview}${failures.length > 2 ? '...' : ''}` : ''}`);
+    finishBulkRun('error', `AU refresh finished: ${successCount} success, ${failures.length} failed${preview ? `. ${preview}${failures.length > 2 ? '...' : ''}` : ''}`, run);
   }
 
   async function runFamilyBrokerLogins(family: Family) {
@@ -2195,6 +2702,7 @@ export default function Dashboard() {
     showToast('info', `Running broker logins for ${targets.length} account${targets.length === 1 ? '' : 's'} in ${family.family_name}...`);
 
     let successCount = 0;
+    let fetched = 0;
     const failures: string[] = [];
 
     try {
@@ -2202,6 +2710,7 @@ export default function Dashboard() {
         if (bulkWasStopped()) break;
         const result: any = await loginBroker(member.id, broker, family.id, { silent: true, fetchBalance: true, closeAfterFetch: true });
         if (bulkWasStopped()) break;
+        if (result?.balance) fetched += 1;
         if (result?.ok) successCount += 1;
         else failures.push(`${member.full_name} (${broker.broker_code})${result?.error ? `: ${result.error}` : ''}`);
       }
@@ -2216,13 +2725,14 @@ export default function Dashboard() {
       return;
     }
 
+    const run = { fetched, total: targets.length, ok: successCount, failed: failures.length };
     if (failures.length === 0) {
-      showToast('success', `Completed broker login for ${successCount} account${successCount === 1 ? '' : 's'} in ${family.family_name}.`);
+      finishBulkRun('success', `Completed broker login for ${successCount} account${successCount === 1 ? '' : 's'} in ${family.family_name}.`, run);
       return;
     }
 
     const preview = failures.slice(0, 2).join('; ');
-    showToast('error', `Brokers finished: ${successCount} success, ${failures.length} failed${preview ? `. ${preview}${failures.length > 2 ? '...' : ''}` : ''}`);
+    finishBulkRun('error', `Brokers finished: ${successCount} success, ${failures.length} failed${preview ? `. ${preview}${failures.length > 2 ? '...' : ''}` : ''}`, run);
   }
 
   async function runMemberBankLogins(member: Member, family: Family) {
@@ -2241,6 +2751,7 @@ export default function Dashboard() {
     showToast('info', `Running bank logins for ${member.full_name}...`);
 
     let successCount = 0;
+    let fetched = 0;
     const failures: string[] = [];
 
     try {
@@ -2248,6 +2759,7 @@ export default function Dashboard() {
         if (bulkWasStopped()) break;
         const result: any = await loginBank(member.id, bank, family.id, { silent: true });
         if (bulkWasStopped()) break;
+        if (result?.balance) fetched += 1;
         if (result?.ok) successCount += 1;
         else failures.push(`${bank.bank_code}${result?.error ? `: ${result.error}` : ''}`);
       }
@@ -2262,12 +2774,13 @@ export default function Dashboard() {
       return;
     }
 
+    const run = { fetched, total: targets.length, ok: successCount, failed: failures.length };
     if (failures.length === 0) {
-      showToast('success', `Completed bank login for ${member.full_name} (${successCount} account${successCount === 1 ? '' : 's'}).`);
+      finishBulkRun('success', `Completed bank login for ${member.full_name} (${successCount} account${successCount === 1 ? '' : 's'}).`, run);
       return;
     }
 
-    showToast('error', `${member.full_name}: ${successCount} bank success, ${failures.length} failed. ${failures.slice(0, 2).join('; ')}${failures.length > 2 ? '...' : ''}`);
+    finishBulkRun('error', `${member.full_name}: ${successCount} bank success, ${failures.length} failed. ${failures.slice(0, 2).join('; ')}${failures.length > 2 ? '...' : ''}`, run);
   }
 
   async function runAllAuBankRefresh() {
@@ -2298,6 +2811,7 @@ export default function Dashboard() {
     showToast('info', `Refreshing AU balances for ${targets.length} account${targets.length === 1 ? '' : 's'} across all families...`);
 
     let successCount = 0;
+    let fetched = 0;
     const failures: string[] = [];
     const touchedFamilyIds = new Set<number>();
 
@@ -2307,6 +2821,7 @@ export default function Dashboard() {
         touchedFamilyIds.add(family.id);
         const result: any = await loginBank(member.id, bank, family.id, { silent: true, closeAfterFetch: true });
         if (bulkWasStopped()) break;
+        if (result?.balance) fetched += 1;
         if (result?.ok) successCount += 1;
         else failures.push(`${member.full_name} / ${family.family_name}${result?.error ? `: ${result.error}` : ''}`);
       }
@@ -2321,13 +2836,14 @@ export default function Dashboard() {
       return;
     }
 
+    const run = { fetched, total: targets.length, ok: successCount, failed: failures.length };
     if (failures.length === 0) {
-      showToast('success', `Refreshed AU balances for ${successCount} account${successCount === 1 ? '' : 's'} across all families.`);
+      finishBulkRun('success', `Refreshed AU balances for ${successCount} account${successCount === 1 ? '' : 's'} across all families.`, run);
       return;
     }
 
     const preview = failures.slice(0, 2).join('; ');
-    showToast('error', `AU refresh finished: ${successCount} success, ${failures.length} failed${preview ? `. ${preview}${failures.length > 2 ? '...' : ''}` : ''}`);
+    finishBulkRun('error', `AU refresh finished: ${successCount} success, ${failures.length} failed${preview ? `. ${preview}${failures.length > 2 ? '...' : ''}` : ''}`, run);
   }
 
   async function runMemberBrokerLogins(member: Member, family: Family) {
@@ -2346,6 +2862,7 @@ export default function Dashboard() {
     showToast('info', `Running broker logins for ${member.full_name}...`);
 
     let successCount = 0;
+    let fetched = 0;
     const failures: string[] = [];
 
     try {
@@ -2353,6 +2870,7 @@ export default function Dashboard() {
         if (bulkWasStopped()) break;
         const result: any = await loginBroker(member.id, broker, family.id, { silent: true, fetchBalance: true, closeAfterFetch: true });
         if (bulkWasStopped()) break;
+        if (result?.balance) fetched += 1;
         if (result?.ok) successCount += 1;
         else failures.push(`${broker.broker_code}${result?.error ? `: ${result.error}` : ''}`);
       }
@@ -2367,12 +2885,13 @@ export default function Dashboard() {
       return;
     }
 
+    const run = { fetched, total: targets.length, ok: successCount, failed: failures.length };
     if (failures.length === 0) {
-      showToast('success', `Completed broker login for ${member.full_name} (${successCount} account${successCount === 1 ? '' : 's'}).`);
+      finishBulkRun('success', `Completed broker login for ${member.full_name} (${successCount} account${successCount === 1 ? '' : 's'}).`, run);
       return;
     }
 
-    showToast('error', `${member.full_name}: ${successCount} broker success, ${failures.length} failed. ${failures.slice(0, 2).join('; ')}${failures.length > 2 ? '...' : ''}`);
+    finishBulkRun('error', `${member.full_name}: ${successCount} broker success, ${failures.length} failed. ${failures.slice(0, 2).join('; ')}${failures.length > 2 ? '...' : ''}`, run);
   }
 
   async function runImport() {
@@ -2927,30 +3446,33 @@ export default function Dashboard() {
     };
   }, { savings: 0, deposit: 0, loan: false, withdrawable: 0, outstanding: 0 });
 
-  function LogoThumb({ kind, code }: { kind: 'bank' | 'broker'; code: string }) {
-    const [failed, setFailed] = useState(false);
-    const initials = kind === 'bank'
-      ? (BANK_THUMB[code] || code.slice(0, 2))
-      : (BROKER_THUMB[code] || code.slice(0, 2));
-    const src = kind === 'bank' ? BANK_LOGO_SRC[code] : BROKER_LOGO_SRC[code];
+  // Sparklines + "since yesterday" for the grand chips. todayKey is a dependency
+  // so the lines roll over to a new day at midnight (the 30 s backup poll
+  // re-renders the dashboard) even when no figure changed.
+  const grandOverall = computeOverall(grandParts, grandBroker);
+  const todayKey = localDateKey(new Date());
+  const grandFx = useMemo(
+    () => grandHistory(
+      observations, families, members,
+      { savings: grandParts.savings, holdings: grandBroker.holdings, overall: grandOverall },
+      new Date(),
+    ),
+    [observations, families, members, grandParts.savings, grandBroker.holdings, grandOverall, todayKey],
+  );
 
-    return (
-      <span className={`thumb thumb-${kind} thumb-${code.toLowerCase()}`}>
-        {!failed && src ? (
-          <img
-            className="thumb-logo"
-            src={src}
-            alt={`${code} logo`}
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            onError={() => setFailed(true)}
-          />
-        ) : (
-          <span className="thumb-fallback">{initials}</span>
-        )}
-      </span>
-    );
-  }
+  // Families load one by one at start-up, so the grand figures step up a few
+  // times: no roll or green flash for that, only once everything is loaded
+  // (set one render later, so the last loading step does not animate either).
+  const allMembersLoaded = families.length > 0 && families.every(f => !!members[f.id]);
+  const [grandSettled, setGrandSettled] = useState(false);
+  useEffect(() => {
+    if (allMembersLoaded && !grandSettled) setGrandSettled(true);
+  }, [allMembersLoaded, grandSettled]);
+
+  // "All N members fresh today ✓" — only once every family's members are loaded.
+  const grandFresh = allMembersLoaded
+    ? freshnessOfMembers(families.flatMap(f => members[f.id] || []))
+    : null;
 
   function FamilyBulkButtons({ family, familyBanks, familyBrokers, compact = false, stopClicks = false }: {
     family: Family;
@@ -3047,6 +3569,10 @@ export default function Dashboard() {
 
   // â"€â"€ Member row (shared between both views) â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
+  // Called as a plain function, {MemberRow({...})} inside a keyed Fragment, not
+  // as <MemberRow/>: declared inside Dashboard, a component gets a new identity
+  // on every render, so React remounted every member row each time and the
+  // count-ups, fetch shimmer and ✓ restarted or never ran. Keep it hook-free.
   function MemberRow({ m, family, familyBanks, familyBrokers, showTableHeaders = true }: {
     m: Member; family: Family; familyBanks: string[]; familyBrokers: string[]; showTableHeaders?: boolean;
   }) {
@@ -3116,23 +3642,25 @@ export default function Dashboard() {
                     </tr>
                   ) : visibleBanks.map(bank => {
                     const parts = parseBalanceParts(bank.balance, bank.bank_code);
+                    const rowKey = `bank-${bank.id}`;
+                    const fetching = busy === rowKey;
+                    const updated = justUpdated[rowKey];
                     return (
-                      <tr key={bank.id} className={bank.balance && isStale(bank.balance_fetched_at) ? 'row-stale' : undefined}>
+                      <tr key={bank.id} className={cx(bank.balance && isStale(bank.balance_fetched_at) && 'row-stale', fetching && 'fx-row-fetching fx-bank')}>
                         <td>
                           <button
                             className="account-name-button bank-name-button"
                             disabled={loginBusy}
                             onClick={() => loginBank(m.id, bank, family.id)}
                           >
-                            {busy === `bank-${bank.id}` ? (
-                              <span>Fetching...</span>
-                            ) : (
-                              <>
-                                <LogoThumb kind="bank" code={bank.bank_code} />
-                                <span>{bank.bank_code}</span>
-                              </>
-                            )}
+                            <FreshnessRing iso={bank.balance_fetched_at} size={22} staleAfterHours={STALE_AFTER_DAYS * 24}>
+                              <LogoThumb key={bank.bank_code} kind="bank" code={bank.bank_code} pulse={fetching} />
+                            </FreshnessRing>
+                            {fetching ? <span className="fx-fetch-label">Fetching…</span> : <span>{bank.bank_code}</span>}
                           </button>
+                          {updated !== undefined && (
+                            <span key={updated} className="fx-tick fx-tick-transient fx-row-tick" role="img" aria-label="Updated">✓</span>
+                          )}
                         </td>
                         <td>
                           {bank.balance ? (
@@ -3140,25 +3668,25 @@ export default function Dashboard() {
                               {parts.savings > 0 && (
                                 <span className="account-inline-metric savings">
                                   <span>Sav</span>
-                                  <strong>{formatTableAmount(parts.savings)}</strong>
+                                  <strong><CountUp value={parts.savings} format={formatTableAmount} /></strong>
                                 </span>
                               )}
                               {parts.deposit > 0 && (
                                 <span className="account-inline-metric deposit">
                                   <span>FD</span>
-                                  <strong>{formatTableAmount(parts.deposit)}</strong>
+                                  <strong><CountUp value={parts.deposit} format={formatTableAmount} /></strong>
                                 </span>
                               )}
                               {parts.loan && parts.withdrawable > 0 && (
                                 <span className="account-inline-metric savings" title="Loan / overdraft: amount you can still draw (not counted in savings totals)">
                                   <span>Avail</span>
-                                  <strong>{formatTableAmount(parts.withdrawable)}</strong>
+                                  <strong><CountUp value={parts.withdrawable} format={formatTableAmount} /></strong>
                                 </span>
                               )}
                               {parts.loan && parts.outstanding > 0 && (
                                 <span className="account-inline-metric deposit" title="Loan / overdraft: amount outstanding" style={{ color: 'var(--danger)' }}>
                                   <span>O/S</span>
-                                  <strong>{formatTableAmount(parts.outstanding)}</strong>
+                                  <strong><CountUp value={parts.outstanding} format={formatTableAmount} /></strong>
                                 </span>
                               )}
                               {parts.savings === 0 && parts.deposit === 0 && !(parts.loan && (parts.withdrawable > 0 || parts.outstanding > 0)) && (
@@ -3172,7 +3700,7 @@ export default function Dashboard() {
                             <span className="account-empty-value">Not fetched</span>
                           )}
                         </td>
-                        <AgeCell iso={bank.balance_fetched_at} />
+                        <AgeCell key={`age-${updated ?? 0}`} iso={bank.balance_fetched_at} pending={fetching} fresh={updated !== undefined} />
                       </tr>
                     );
                   })}
@@ -3212,30 +3740,37 @@ export default function Dashboard() {
                     const latest = latestBrokerPortfolio(bp.portfolio, broker.balance_fetched_at, broker.portfolio_value, broker.portfolio_fetched_at);
                     const portfolioValue = latest.value;
                     const brokerUpdatedAt = latest.updatedAt;
+                    const rowKey = `broker-${broker.id}`;
+                    const opening = busy === rowKey;
+                    // A row is "fetching" while its login runs or its report downloads.
+                    const fetching = opening || busy === `report-${broker.id}`;
+                    const updated = justUpdated[rowKey];
                     return (
-                      <tr key={broker.id} className={brokerUpdatedAt && isStale(brokerUpdatedAt) ? 'row-stale' : undefined}>
+                      <tr key={broker.id} className={cx(brokerUpdatedAt && isStale(brokerUpdatedAt) && 'row-stale', fetching && 'fx-row-fetching fx-broker')}>
                         <td>
                           <button
                             className="account-name-button broker-name-button"
                             disabled={loginBusy}
                             onClick={() => loginBroker(m.id, broker, family.id, { fetchBalance: false })}
                           >
-                            {busy === `broker-${broker.id}` ? (
-                              <span>Opening...</span>
-                            ) : (
-                              <>
-                                <LogoThumb kind="broker" code={broker.broker_code} />
-                                <span>{broker.broker_code}</span>
-                              </>
-                            )}
+                            <FreshnessRing iso={brokerUpdatedAt} size={22} staleAfterHours={STALE_AFTER_DAYS * 24}>
+                              <LogoThumb key={broker.broker_code} kind="broker" code={broker.broker_code} pulse={fetching} />
+                            </FreshnessRing>
+                            {opening
+                              // A bulk run fetches balances; a single click only opens the login.
+                              ? <span className="fx-fetch-label">{bulkBusy ? 'Fetching…' : 'Opening…'}</span>
+                              : <span>{broker.broker_code}</span>}
                           </button>
+                          {updated !== undefined && (
+                            <span key={updated} className="fx-tick fx-tick-transient fx-row-tick" role="img" aria-label="Updated">✓</span>
+                          )}
                         </td>
                         <td className="account-number-cell funds">
-                          {bp.funds !== null ? formatTableAmount(bp.funds) : '—'}
+                          {bp.funds !== null ? <CountUp value={bp.funds} format={formatTableAmount} /> : '—'}
                         </td>
                         <td className="account-number-cell portfolio">
                           <div className="broker-portfolio-cell">
-                            <span>{portfolioValue !== null ? formatTableAmount(portfolioValue) : '—'}</span>
+                            <span>{portfolioValue !== null ? <CountUp value={portfolioValue} format={formatTableAmount} /> : '—'}</span>
                             {canDownloadBrokerPortfolio(broker.broker_code) && (
                               <span className="broker-table-actions">
                                 <button
@@ -3268,9 +3803,9 @@ export default function Dashboard() {
                         </td>
                         <td className="account-number-cell positions">
                           {/* No open positions → "—", not a big purple 0 */}
-                          {bp.positions !== null && bp.positions !== 0 ? formatTableAmount(bp.positions) : '—'}
+                          {bp.positions !== null && bp.positions !== 0 ? <CountUp value={bp.positions} format={formatTableAmount} /> : '—'}
                         </td>
-                        <AgeCell iso={brokerUpdatedAt} />
+                        <AgeCell key={`age-${updated ?? 0}`} iso={brokerUpdatedAt} pending={fetching} fresh={updated !== undefined} />
                       </tr>
                     );
                   })}
@@ -3302,7 +3837,7 @@ export default function Dashboard() {
           <div className="brand-mark" style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
             IPO Manager
             {appVersion && (
-              <span style={{ fontSize: 11, fontWeight: 400, color: '#555', letterSpacing: 0 }}>
+              <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-faint)', letterSpacing: 0 }}>
                 v{appVersion}
               </span>
             )}
@@ -3314,7 +3849,7 @@ export default function Dashboard() {
               style={{
                 background: 'none',
                 border: 'none',
-                color: '#777',
+                color: 'var(--text-dim)',
                 cursor: checkingUpdate ? 'wait' : 'pointer',
                 fontSize: 12,
                 padding: 0,
@@ -3344,6 +3879,7 @@ export default function Dashboard() {
               <span className="status-dot" />
               {gmailStatus?.label || 'Checking Gmail...'}
             </button>
+            <SpeakerToggle />
           </div>
           <div className="gmail-status-row">
             <button
@@ -3390,11 +3926,12 @@ export default function Dashboard() {
               onDrop={e => onFamilyDrop(e, f.id)}
             >
               <span className="drag-handle" title="Drag to reorder">::</span>
+              <span className="fx-family-dot" style={familyAccentStyle(accentOf(f.id))} aria-hidden="true" />
               <span className="nav-item-name" role="button" tabIndex={0} aria-current={selectedView === f.id ? 'page' : undefined}
                 onClick={() => selectFamily(f.id)} onKeyDown={activateOnEnterOrSpace}>{f.family_name}</span>
               <span className="nav-count">{f.member_count}</span>
               <div className="nav-item-actions">
-                <button className="btn-icon" title="Edit family (rename, minimum balance, delete)"
+                <button className="btn-icon" title="Edit family (rename, minimum balance, colour, delete)"
                   onClick={e => { e.stopPropagation(); openEditFamily(f); }}>Edit</button>
               </div>
             </div>
@@ -3461,6 +3998,7 @@ export default function Dashboard() {
         <details className="sidebar-settings">
           <summary>⚙ Settings &amp; data</summary>
           <div className="sidebar-settings-list">
+            <button type="button" onClick={() => openAppearance()}>Appearance &amp; sound…</button>
             <button type="button" onClick={openBackupSettings}>Backup &amp; sync…</button>
             <button type="button" onClick={configureGmailCredentials}>Gmail for OTPs…</button>
             <button type="button" onClick={runImport} disabled={busy === 'import'}>
@@ -3557,13 +4095,22 @@ export default function Dashboard() {
         {/* ── View All ── */}
         {selectedView === 'all' && (
           <>
+            <WhatsNewCard onChooseTheme={() => openAppearance('theme')} />
             <div className="page-head">
               <div>
+                <Greeting onAddName={() => openAppearance('name')} onOpenMarket={() => setSelectedView('market')} />
                 <div className="page-title">All Members</div>
                 <div className="page-meta" style={{ marginTop: 4 }}>
                   {families.length} {families.length === 1 ? 'family' : 'families'} · {totalMembers} members
+                  {grandFresh && grandFresh.members > 0 && (
+                    <FreshTodayBadge
+                      stamps={grandFresh.stamps}
+                      text={grandFresh.members === 1 ? '1 member fresh today ✓' : `All ${grandFresh.members} members fresh today ✓`}
+                      title="Every saved bank and broker account was refreshed today"
+                    />
+                  )}
                 </div>
-                <TotalsRow parts={grandParts} broker={grandBroker} />
+                <TotalsRow parts={grandParts} broker={grandBroker} trends={grandFx.trends} changes={grandFx.changes} animate={grandSettled} />
                 <div className="grand-total-row grand-actions-row">
                   <button
                     className={`btn-row${editMode ? ' active-edit-mode' : ''}`}
@@ -3599,7 +4146,9 @@ export default function Dashboard() {
                       </button>
                       <div className="au-ipo-dropdown-wrap" ref={auIpoDropdownRef}>
                         <button
-                          className="btn-bank btn-bulk"
+                          // Re-keyed per filed bid so the gold sheen replays.
+                          key={`au-ipo-${auBidShine.seq}`}
+                          className={cx('btn-bank btn-bulk', auBidShine.on && 'fx-gold-shimmer')}
                           disabled={loginBusy}
                           title="File AU IPO bids for multiple members"
                           onClick={() => setAuIpoDropdownOpen(o => !o)}
@@ -3765,6 +4314,7 @@ export default function Dashboard() {
                 return !!at && isStale(at);
               }).length, 0);
               const staleTotal = staleRows.length + staleBrokerCount;
+              const familyFresh = freshnessOfMembers(memberList);
 
               const diffLabel = diff === null ? null
                 : diff === 0 ? '0'
@@ -3774,8 +4324,11 @@ export default function Dashboard() {
               return (
                 <div key={family.id} className="family-accordion">
                   {/* ── Summary row (always visible) ── */}
+                  {/* The family's accent edge sits on this row: it paints its own
+                      background (hover, open), which would cover a card-level edge. */}
                   <div
-                    className={"family-summary-row" + (isExpanded ? " is-expanded" : "")}
+                    className={"family-summary-row fx-family-edge" + (isExpanded ? " is-expanded" : "")}
+                    style={familyAccentStyle(accentOf(family.id))}
                     onClick={() => toggleFamily(family.id)}
                   >
                     <span className={"family-chevron" + (isExpanded ? " open" : "")}>&#8250;</span>
@@ -3787,13 +4340,13 @@ export default function Dashboard() {
                         {fp.savings > 0 && (
                           <span className="family-bal-chip savings">
                             <span className="chip-label">Savings</span>
-                            {formatTableAmount(fp.savings)}
+                            <CountUp value={fp.savings} format={formatTableAmount} />
                           </span>
                         )}
                         {fp.deposit > 0 && (
                           <span className="family-bal-chip deposit">
                             <span className="chip-label">FD</span>
-                            {formatTableAmount(fp.deposit)}
+                            <CountUp value={fp.deposit} format={formatTableAmount} />
                           </span>
                         )}
                       </span>
@@ -3804,13 +4357,13 @@ export default function Dashboard() {
                         {fbm.holdings > 0 && (
                           <span className="family-bal-chip holdings">
                             <span className="chip-label">Holdings</span>
-                            {formatTableAmount(fbm.holdings)}
+                            <CountUp value={fbm.holdings} format={formatTableAmount} />
                           </span>
                         )}
                         {fbm.funds !== 0 && (
                           <span className="family-bal-chip funds">
                             <span className="chip-label">Broker funds</span>
-                            {formatTableAmount(fbm.funds)}
+                            <CountUp value={fbm.funds} format={formatTableAmount} />
                           </span>
                         )}
                       </span>
@@ -3838,6 +4391,13 @@ export default function Dashboard() {
                         title={`${staleRows.length} bank and ${staleBrokerCount} broker figure(s) older than ${STALE_AFTER_DAYS} days`}>
                         ⏱ {staleTotal} stale
                       </span>
+                    )}
+                    {loaded && familyFresh.members > 0 && (
+                      <FreshTodayBadge
+                        stamps={familyFresh.stamps}
+                        text="Fresh today ✓"
+                        title={`Every saved bank and broker account of ${familyFresh.members === 1 ? 'this member' : `these ${familyFresh.members} members`} was refreshed today`}
+                      />
                     )}
 
                     <div className="family-summary-actions" onClick={e => e.stopPropagation()}>
@@ -3942,14 +4502,10 @@ export default function Dashboard() {
                         <div className="family-section-empty">No members yet — click + Member to add one.</div>
                       ) : (
                         memberList.map((m, index) => (
-                          <MemberRow
-                            key={m.id}
-                            m={m}
-                            family={family}
-                            familyBanks={familyBanks}
-                            familyBrokers={familyBrokers}
-                            showTableHeaders={index === 0}
-                          />
+                          // A function call, not <MemberRow/>: see the note on MemberRow.
+                          <Fragment key={m.id}>
+                            {MemberRow({ m, family, familyBanks, familyBrokers, showTableHeaders: index === 0 })}
+                          </Fragment>
                         ))
                       )}
                     </div>
@@ -3968,7 +4524,7 @@ export default function Dashboard() {
           const familyBrokers = BROKERS.filter(code => sfMembers.some(m => m.brokers.some(b => b.has_password && b.broker_code === code)));
           return (
             <>
-              <div className="page-head">
+              <div className="page-head fx-family-edge" style={familyAccentStyle(accentOf(selectedFamily.id))}>
                 <div>
                   <div className="page-title">{selectedFamily.family_name}</div>
                   <div className="page-meta" style={{ marginTop: 4 }}>
@@ -4012,14 +4568,10 @@ export default function Dashboard() {
               )}
 
               {sfMembers.map((m, index) =>
-                <MemberRow
-                  key={m.id}
-                  m={m}
-                  family={selectedFamily}
-                  familyBanks={familyBanks}
-                  familyBrokers={familyBrokers}
-                  showTableHeaders={index === 0}
-                />
+                // A function call, not <MemberRow/>: see the note on MemberRow.
+                <Fragment key={m.id}>
+                  {MemberRow({ m, family: selectedFamily, familyBanks, familyBrokers, showTableHeaders: index === 0 })}
+                </Fragment>
               )}
             </>
           );
@@ -4033,6 +4585,10 @@ export default function Dashboard() {
           onClick={() => (modal.type === 'prepare-au-bid' || modal.type === 'review-au-bid' ? cancelAuIpoBatch() : setModal({ type: 'none' }))}
         >
           <div className={`modal ${isPortfolioModal ? 'portfolio-modal' : ''} ${modal.type === 'member-card' ? 'member-card-modal' : ''}`} onClick={e => e.stopPropagation()}>
+
+            {modal.type === 'appearance' && (
+              <AppearanceSettings focus={modal.focus ?? 'theme'} onClose={() => setModal({ type: 'none' })} />
+            )}
 
             {isPortfolioModal && (() => {
               const report = portfolioReport;
@@ -4227,8 +4783,8 @@ export default function Dashboard() {
                                     className={`btn-row${ipoCategory === 'mainboard' ? ' active' : ''}`}
                                     style={{
                                       padding: '3px 10px', fontSize: 12,
-                                      background: ipoCategory === 'mainboard' ? '#3b82f6' : undefined,
-                                      color: ipoCategory === 'mainboard' ? '#fff' : undefined,
+                                      background: ipoCategory === 'mainboard' ? 'var(--selected-bg)' : undefined,
+                                      color: ipoCategory === 'mainboard' ? 'var(--on-selected)' : undefined,
                                     }}
                                     onClick={() => setIpoCategory('mainboard')}
                                   >
@@ -4239,8 +4795,8 @@ export default function Dashboard() {
                                     className={`btn-row${ipoCategory === 'sme' ? ' active' : ''}`}
                                     style={{
                                       padding: '3px 10px', fontSize: 12,
-                                      background: ipoCategory === 'sme' ? '#3b82f6' : undefined,
-                                      color: ipoCategory === 'sme' ? '#fff' : undefined,
+                                      background: ipoCategory === 'sme' ? 'var(--selected-bg)' : undefined,
+                                      color: ipoCategory === 'sme' ? 'var(--on-selected)' : undefined,
                                     }}
                                     onClick={() => setIpoCategory('sme')}
                                   >
@@ -4261,7 +4817,7 @@ export default function Dashboard() {
                                     ))}
                                   </select>
                                 ) : (
-                                  <div style={{ fontSize: 12, color: '#666', padding: '6px 0' }}>
+                                  <div style={{ fontSize: 12, color: 'var(--text-subtle)', padding: '6px 0' }}>
                                     No {ipoCategory === 'sme' ? 'SME' : 'mainboard'} IPOs in the current list.
                                     {ipoCategory === 'sme'
                                       ? ' Switch to Mainboard or type the name manually below.'
@@ -4577,7 +5133,7 @@ export default function Dashboard() {
                     <div
                       className="bm-strip-warn"
                       role="alert"
-                      style={{ marginTop: 12, color: 'var(--danger)', background: 'rgba(217,119,87,0.08)' }}
+                      style={{ marginTop: 12, color: 'var(--danger)', background: 'rgba(var(--tint-danger-rgb),0.08)' }}
                     >
                       {gmailDialogError}
                     </div>
@@ -5101,6 +5657,13 @@ export default function Dashboard() {
                       </div>
                     )}
                   </div>
+                  {modal.type === 'edit-family' && (
+                    <FamilyColorPicker
+                      familyId={modal.family.id}
+                      value={familyColorDraft}
+                      onChange={setFamilyColorDraft}
+                    />
+                  )}
                   {modal.type === 'edit-family' && (() => {
                     const fam = (modal as any).family as Family;
                     const count = (members[fam.id] || []).length || fam.member_count;
@@ -5347,9 +5910,531 @@ export default function Dashboard() {
       )}
 
       {/* â"€â"€ Toasts â"€â"€ */}
-      {toasts.map((t, i) => (
+      {toasts.map((t, i) => t.done ? (
+        // End of a bulk refresh: "6 of 7 updated", then the run's own summary.
+        <div key={t.id} role="status"
+          className={`toast ${t.kind} fx-toast-done${t.done.tone === 'ok' ? '' : ` ${t.done.tone}`}`}
+          style={{ bottom: 24 + i * 56 }}>
+          <span className="fx-toast-done-icon" aria-hidden="true">
+            {t.done.tone === 'ok' ? '✓' : t.done.tone === 'partial' ? '!' : '✕'}
+          </span>
+          <span className="fx-toast-done-count">{t.done.fetched} of {t.done.total}</span>
+          <span className="fx-toast-done-text">updated</span>
+          <span className="fx-toast-done-detail">{t.text}</span>
+        </div>
+      ) : (
         <div key={t.id} className={`toast ${t.kind}`} style={{ bottom: 24 + i * 56 }}>{t.text}</div>
       ))}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Appearance & sound, greeting, "What's new", speaker toggle, family colours.
+// Components at module level that each read only the settings they show, so a
+// volume drag or a typed name re-renders that piece, never the whole dashboard.
+// All of these settings are per PC (localStorage, or main's ui-prefs.json for
+// desktop alerts); none of them is vault data.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** How long the "<bank> needs you in the browser" toast stays up (other toasts: 4 s). */
+const USER_TURN_TOAST_MS = 15_000;
+/** Main action buttons that make a soft click when a sound pack is on. */
+const CLICK_SOUND_SELECTOR = '.btn-bulk, .account-name-button, .btn-row, .btn-primary';
+/** The greeting re-reads Market Watch this often (main caches the snapshot for 10 min). */
+const GREETING_IPO_REFRESH_MS = 30 * 60_000;
+/** The "What's new" card shows until this version is dismissed. */
+const WHATS_NEW_VERSION = 'fun-ui-1';
+
+const PACK_LABELS: Record<SoundPack, string> = { off: 'Off', minimal: 'Minimal', classic: 'Classic' };
+
+/** Sidebar speaker: sound effects on (the last pack used) ↔ off. */
+function SpeakerToggle() {
+  const pack = useUiPref('soundPack');
+  const lastPack = useUiPref('lastSoundPack');
+  const on = pack !== 'off';
+  const title = pack !== 'off'
+    ? `Sounds: on (${PACK_LABELS[pack]}) — click to mute`
+    : `Sounds: off — click to turn on (${PACK_LABELS[lastPack]})`;
+  return (
+    <button
+      type="button"
+      className="fx-speaker-toggle"
+      aria-pressed={on}
+      aria-label="Sound effects"
+      title={title}
+      onClick={() => {
+        if (pack !== 'off') {
+          setUiPrefs({ soundPack: 'off', lastSoundPack: pack });
+        } else {
+          setUiPrefs({ soundPack: lastPack });
+          playSound('click');
+        }
+      }}
+    >
+      <span aria-hidden="true">{on ? '🔈' : '🔇'}</span>
+    </button>
+  );
+}
+
+/**
+ * "Good morning, <name>" and today's mainboard IPO line from Market Watch,
+ * which opens Market Watch when clicked. The line is hidden while the snapshot
+ * cannot be read. Re-reads the snapshot every 30 minutes; the shared minute
+ * tick rolls the day part and "today" over on their own.
+ */
+function Greeting({ onAddName, onOpenMarket }: { onAddName: () => void; onOpenMarket: () => void }) {
+  const userName = useUiPref('userName');
+  const nowMs = useMinuteTick();
+  const [ipos, setIpos] = useState<IpoLike[] | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await window.api.market.getSnapshot(false) as { ok?: boolean; snapshot?: { ipos?: unknown; errors?: unknown } } | null;
+        const snap = res?.ok ? res.snapshot : null;
+        const usable = !!snap && Array.isArray(snap.ipos)
+          && !snapshotMissesOpenIssues(Array.isArray(snap.errors) ? snap.errors : null);
+        if (alive) setIpos(usable ? (snap!.ipos as IpoLike[]) : null);
+      } catch {
+        if (alive) setIpos(null);
+      }
+    };
+    void load();
+    const timer = setInterval(() => { void load(); }, GREETING_IPO_REFRESH_MS);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, []);
+
+  const now = new Date(nowMs);
+  const name = userName.replace(/\s+/g, ' ').trim();
+  const line = ipos ? mainboardIpoLine(ipos, now) : null;
+  return (
+    <div className="fx-greeting">
+      <span className="fx-greeting-hello">
+        {greetingText(now)}{name && <>, <span className="fx-greeting-name">{name}</span></>}
+      </span>
+      {line && (
+        <button
+          type="button"
+          className={cx('fx-greeting-ipos', line.open === 0 && 'is-quiet')}
+          onClick={onOpenMarket}
+          title="Open Market Watch"
+        >
+          <span className="fx-greeting-dot" aria-hidden="true" />
+          {line.text}
+          <span className="fx-sr-only"> — open Market Watch</span>
+        </button>
+      )}
+      {!name && (
+        <button type="button" className="fx-greeting-add" onClick={onAddName}>Add your name</button>
+      )}
+    </div>
+  );
+}
+
+const WHATS_NEW_ITEMS: Array<{ icon: string; title: string; text: string }> = [
+  { icon: '▲', title: 'Live numbers', text: 'balances count up and flash ▲ / ▼; a row shimmers while it fetches.' },
+  { icon: '◔', title: 'Freshness rings & trends', text: 'each logo’s ring drains as its figure ages; 30-day lines under the totals.' },
+  { icon: '✦', title: 'Celebrations', text: 'confetti when a bulk refresh finishes with nothing failed.' },
+  { icon: '◐', title: 'Themes', text: 'Dark, AMOLED black or Ledger (light).' },
+  { icon: '♪', title: 'Sounds & desktop alerts', text: 'a nudge when a bank window needs your OTP. Sounds stay off until you turn them on.' },
+];
+
+/** One-time "What's new" card at the top of All Members. Escape or ✕ dismisses it. */
+function WhatsNewCard({ onChooseTheme }: { onChooseTheme: () => void }) {
+  const seen = useUiPref('whatsNewSeen');
+  const pack = useUiPref('soundPack');
+  if (seen === WHATS_NEW_VERSION) return null;
+  const dismiss = () => { setUiPrefs({ whatsNewSeen: WHATS_NEW_VERSION }); };
+  return (
+    <section
+      className="fx-whats-new"
+      aria-labelledby="fx-whats-new-title"
+      onKeyDown={e => {
+        if (e.key !== 'Escape') return;
+        e.stopPropagation();
+        dismiss();
+      }}
+    >
+      <button type="button" className="fx-whats-new-close" aria-label="Dismiss what's new" title="Dismiss" onClick={dismiss}>✕</button>
+      <h3 className="fx-whats-new-title" id="fx-whats-new-title">New: a livelier dashboard</h3>
+      <p className="fx-whats-new-sub">Small touches that make the daily check quicker to read.</p>
+      <ul className="fx-whats-new-list">
+        {WHATS_NEW_ITEMS.map(item => (
+          <li key={item.title} className="fx-whats-new-item">
+            <span className="fx-whats-new-icon" aria-hidden="true">{item.icon}</span>
+            <span><strong>{item.title}</strong> — {item.text}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="fx-whats-new-actions">
+        {/* aria-disabled rather than disabled once sounds are on, so keyboard
+            focus stays on the button instead of dropping to the page. */}
+        <button
+          type="button"
+          className="btn fx-btn-sm"
+          aria-disabled={pack !== 'off' ? true : undefined}
+          onClick={() => {
+            if (getUiPrefs().soundPack !== 'off') return;
+            setUiPrefs({ soundPack: 'minimal' });
+            playSound('success-bank');
+          }}
+        >
+          {pack === 'off' ? 'Turn sounds on' : 'Sounds on ✓'}
+        </button>
+        <button type="button" className="btn btn-ghost fx-btn-sm" onClick={onChooseTheme}>Choose a theme…</button>
+        <button type="button" className="btn btn-ghost fx-btn-sm" onClick={dismiss}>Got it</button>
+      </div>
+    </section>
+  );
+}
+
+/** A theme's own colours, for its thumbnail in the theme picker. */
+interface ThemeSwatchColors {
+  page: string; side: string; card: string; line: string;
+  text: string; muted: string; accent: string; good: string; info: string;
+}
+
+/** Thumbnails use each theme's real values (styles.css / themes.css), not the current theme's. */
+const THEME_CHOICES: Array<{ id: ThemeName; label: string; description: string; swatch: ThemeSwatchColors }> = [
+  {
+    id: 'dark', label: 'Dark', description: 'The original look.',
+    swatch: { page: '#0a0c11', side: '#11151e', card: '#131721', line: '#3a4458', text: '#f2f5fb', muted: '#97a1b2', accent: '#d4a574', good: '#91d39a', info: '#8ec7e2' },
+  },
+  {
+    id: 'amoled', label: 'AMOLED black', description: 'Pure black; easy on OLED screens at night.',
+    swatch: { page: '#000000', side: '#030304', card: '#050506', line: '#2c3443', text: '#f2f5fb', muted: '#97a1b2', accent: '#d4a574', good: '#91d39a', info: '#8ec7e2' },
+  },
+  {
+    id: 'ledger', label: 'Ledger (light)', description: 'Warm paper and ink, for daylight.',
+    swatch: { page: '#f4efe4', side: '#f8f4ec', card: '#fbf8f1', line: '#d5c9b3', text: '#1d1a16', muted: '#6b604f', accent: '#845a26', good: '#2a6f45', info: '#2a6a89' },
+  },
+];
+
+function ThemeSwatch({ c }: { c: ThemeSwatchColors }) {
+  return (
+    <span className="fx-theme-swatch" style={{ background: c.page, borderColor: c.line }} aria-hidden="true">
+      <span className="fx-theme-swatch-side" style={{ background: c.side, borderColor: c.line }} />
+      <span className="fx-theme-swatch-card" style={{ background: c.card, borderColor: c.line }}>
+        <span className="fx-theme-swatch-bar" style={{ background: c.text }} />
+        <span className="fx-theme-swatch-bar short" style={{ background: c.muted }} />
+        <span className="fx-theme-swatch-chips">
+          <span style={{ background: c.good }} />
+          <span style={{ background: c.info }} />
+          <span style={{ background: c.accent }} />
+        </span>
+      </span>
+    </span>
+  );
+}
+
+const SOUND_PACK_CHOICES: Array<{ id: SoundPack; title: string; desc: string }> = [
+  { id: 'off', title: 'Off', desc: 'No sounds. The default.' },
+  { id: 'minimal', title: 'Minimal', desc: 'Soft clicks and tones.' },
+  { id: 'classic', title: 'Classic', desc: 'Richer tones, ka-ching when an IPO bid is filed.' },
+];
+
+/** Keys that move a range input: a volume preview plays when they are released. */
+const VOLUME_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End']);
+
+/** A labelled radio option card (motion, sound pack). */
+function ChoiceOption({ name, checked, onSelect, title, desc }: {
+  name: string; checked: boolean; onSelect: () => void; title: string; desc: string;
+}) {
+  const descId = useId();
+  return (
+    <label className={cx('fx-choice', checked && 'is-selected')}>
+      <input type="radio" name={name} checked={checked} onChange={onSelect} aria-label={title} aria-describedby={descId} />
+      <span className="fx-choice-text">
+        <span className="fx-choice-title">{title}</span>
+        <span className="fx-choice-desc" id={descId}>{desc}</span>
+      </span>
+    </label>
+  );
+}
+
+/** A checkbox with a title and a one-line explanation under it. */
+function ToggleOption({ checked, disabled, onChange, title, desc }: {
+  checked: boolean; disabled?: boolean; onChange: (on: boolean) => void; title: string; desc: string;
+}) {
+  const descId = useId();
+  return (
+    <label className="fx-toggle">
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={e => onChange(e.target.checked)}
+        aria-label={title}
+        aria-describedby={descId}
+      />
+      <span className="fx-toggle-text">
+        <span className="fx-toggle-title">{title}</span>
+        <span className="fx-toggle-desc" id={descId}>{desc}</span>
+      </span>
+    </label>
+  );
+}
+
+type DesktopAlertsState =
+  | { status: 'loading' }
+  | { status: 'ready'; on: boolean; saving: boolean; error: string | null }
+  | { status: 'failed'; error: string };
+
+/**
+ * The "Appearance & sound" dialog body (head, body, foot inside the shared
+ * .modal). Every change applies at once; Done just closes it.
+ */
+function AppearanceSettings({ focus, onClose }: { focus: AppearanceFocus; onClose: () => void }) {
+  const [prefs, setPrefs] = useUiPrefs();
+  const reducedNow = useReducedMotion();
+  const [alerts, setAlerts] = useState<DesktopAlertsState>({ status: 'loading' });
+
+  // Desktop alerts live in main (they fire while this window is in the background).
+  useEffect(() => {
+    let alive = true;
+    window.api.uiPrefs.get()
+      .then(p => { if (alive) setAlerts({ status: 'ready', on: p?.desktopAlerts !== false, saving: false, error: null }); })
+      .catch(() => { if (alive) setAlerts({ status: 'failed', error: 'Could not read this setting. Close this dialog and open it again to retry.' }); });
+    return () => { alive = false; };
+  }, []);
+
+  async function changeDesktopAlerts(on: boolean) {
+    if (alerts.status !== 'ready' || alerts.saving) return;
+    setAlerts(a => (a.status === 'ready' ? { ...a, on, saving: true, error: null } : a));
+    try {
+      const saved = await window.api.uiPrefs.set({ desktopAlerts: on });
+      setAlerts({ status: 'ready', on: saved?.desktopAlerts !== false, saving: false, error: null });
+    } catch {
+      setAlerts({ status: 'ready', on: !on, saving: false, error: 'Could not save this setting. Try again.' });
+    }
+  }
+
+  const chooseTheme = (theme: ThemeName) => {
+    applyTheme(theme, { animate: true });
+    setPrefs({ theme });
+  };
+  const choosePack = (pack: SoundPack) => {
+    setPrefs({ soundPack: pack });
+    if (pack !== 'off') playSound('success-bank', { force: true, pack });
+  };
+  const soundsOff = prefs.soundPack === 'off';
+  const volumePct = Math.round(prefs.volume * 100);
+  const previewVolume = () => {
+    const pack = getUiPrefs().soundPack;
+    if (pack !== 'off') playSound('success-bank', { force: true, pack });
+  };
+
+  return (
+    <>
+      <div className="modal-head">Appearance &amp; sound</div>
+      <div className="modal-body fx-settings">
+        <div className="form-section" id="fx-set-theme">Theme</div>
+        <div className="fx-theme-cards" role="radiogroup" aria-labelledby="fx-set-theme">
+          {THEME_CHOICES.map(t => {
+            const selected = prefs.theme === t.id;
+            return (
+              <label key={t.id} className={cx('fx-theme-card', selected && 'is-selected')}>
+                <input
+                  type="radio"
+                  name="fx-theme"
+                  value={t.id}
+                  className="fx-sr-only"
+                  checked={selected}
+                  onChange={() => chooseTheme(t.id)}
+                  autoFocus={focus === 'theme' && selected}
+                  aria-label={t.label}
+                  aria-describedby={`fx-theme-desc-${t.id}`}
+                />
+                <ThemeSwatch c={t.swatch} />
+                <span className="fx-theme-card-name">
+                  {t.label}
+                  {selected && <span className="fx-theme-card-check" aria-hidden="true">✓</span>}
+                </span>
+                <span className="fx-theme-card-desc" id={`fx-theme-desc-${t.id}`}>{t.description}</span>
+              </label>
+            );
+          })}
+        </div>
+
+        <div className="form-section" id="fx-set-motion">Motion</div>
+        <div className="fx-choice-grid cols-2" role="radiogroup" aria-labelledby="fx-set-motion">
+          <ChoiceOption
+            name="fx-motion"
+            checked={prefs.motion === 'auto'}
+            onSelect={() => setPrefs({ motion: 'auto' })}
+            title="Follow Windows"
+            desc="Animations on, unless Windows “Animation effects” is turned off."
+          />
+          <ChoiceOption
+            name="fx-motion"
+            checked={prefs.motion === 'reduced'}
+            onSelect={() => setPrefs({ motion: 'reduced' })}
+            title="Reduced"
+            desc="No rolling numbers, shimmer, confetti or fades."
+          />
+        </div>
+        {prefs.motion === 'auto' && reducedNow && (
+          <div className="fx-settings-note">Windows has animation effects turned off, so motion is reduced anyway.</div>
+        )}
+
+        <div className="form-section" id="fx-set-sound">Sounds</div>
+        <div className="fx-choice-grid cols-3" role="radiogroup" aria-labelledby="fx-set-sound">
+          {SOUND_PACK_CHOICES.map(c => (
+            <ChoiceOption
+              key={c.id}
+              name="fx-sound-pack"
+              checked={prefs.soundPack === c.id}
+              onSelect={() => choosePack(c.id)}
+              title={c.title}
+              desc={c.desc}
+            />
+          ))}
+        </div>
+        <div className="fx-volume-row">
+          <label htmlFor="fx-volume" className="fx-volume-label">Volume</label>
+          <input
+            id="fx-volume"
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={volumePct}
+            aria-valuetext={`${volumePct}%`}
+            onChange={e => setPrefs({ volume: Number(e.target.value) / 100 })}
+            onPointerUp={previewVolume}
+            onKeyUp={e => { if (VOLUME_KEYS.has(e.key)) previewVolume(); }}
+          />
+          <output htmlFor="fx-volume" className="fx-volume-value">{volumePct}%</output>
+        </div>
+        {volumePct === 0 && (
+          <div className="fx-settings-note">Volume is at 0%: sounds and the spoken summary stay silent.</div>
+        )}
+        <div className="fx-sound-tests" role="group" aria-label="Try each sound">
+          {SOUND_NAMES.map(name => (
+            <button
+              key={name}
+              type="button"
+              className="btn btn-ghost fx-btn-sm"
+              disabled={soundsOff}
+              onClick={() => playSound(name, { force: true, pack: prefs.soundPack })}
+            >
+              <span aria-hidden="true">▶</span> {SOUND_LABELS[name]}
+            </button>
+          ))}
+        </div>
+        {soundsOff && (
+          <div className="fx-settings-note">Sounds are off. Pick Minimal or Classic to try them.</div>
+        )}
+        <div className="fx-toggle-row">
+          <ToggleOption
+            checked={prefs.speakSummary}
+            onChange={on => setPrefs({ speakSummary: on })}
+            title="Speak bulk-refresh results"
+            desc="Says “6 of 7 updated” aloud when a bulk refresh finishes. Works with sounds off too."
+          />
+          <button
+            type="button"
+            className="btn btn-ghost fx-btn-sm"
+            aria-label="Test the spoken summary"
+            onClick={() => speak('6 of 7 updated', { force: true })}
+          >
+            <span aria-hidden="true">▶</span> Test
+          </button>
+        </div>
+
+        <div className="form-section" id="fx-set-alerts">Alerts</div>
+        <div className="fx-toggle-row">
+          {/* Not disabled while saving: that would drop keyboard focus. A click
+              during the (brief) save is ignored instead. */}
+          <ToggleOption
+            checked={alerts.status === 'ready' ? alerts.on : false}
+            disabled={alerts.status !== 'ready'}
+            onChange={on => { void changeDesktopAlerts(on); }}
+            title="Desktop alert and taskbar flash when a bank needs you in the browser"
+            desc="For an OTP, a CAPTCHA or a security step. The in-app message, and the chime when sounds are on, come either way."
+          />
+        </div>
+        {alerts.status === 'loading' && <div className="fx-settings-note">Loading…</div>}
+        {(alerts.status === 'failed' || (alerts.status === 'ready' && alerts.error)) && (
+          <div className="fx-settings-note is-error" role="alert">{alerts.error}</div>
+        )}
+
+        <div className="form-section" id="fx-set-name">Your name</div>
+        <div className="form-field">
+          <label htmlFor="fx-user-name">Name</label>
+          <input
+            id="fx-user-name"
+            type="text"
+            maxLength={40}
+            value={prefs.userName}
+            onChange={e => setPrefs({ userName: e.target.value })}
+            placeholder="Your first name"
+            autoFocus={focus === 'name'}
+            spellCheck={false}
+            autoComplete="off"
+          />
+        </div>
+        <div className="fx-settings-note">
+          Shown as “Good morning, …” on All Members; leave it blank for no name. Everything here applies at once and stays on this PC.
+        </div>
+      </div>
+      <div className="modal-foot">
+        <button type="button" className="btn" onClick={onClose}>Done</button>
+      </div>
+    </>
+  );
+}
+
+/** Palette names, in FAMILY_PALETTE's order (fx/familyColor.ts). */
+const FAMILY_COLOR_NAMES = ['Rose', 'Orange', 'Gold', 'Olive', 'Green', 'Teal', 'Azure', 'Blue', 'Violet', 'Magenta'];
+
+/** Edit Family → Colour: the ten palette colours plus "Default" (null). */
+function FamilyColorPicker({ familyId, value, onChange }: {
+  familyId: number;
+  value: string | null;
+  onChange: (color: string | null) => void;
+}) {
+  const colorName = (i: number) => FAMILY_COLOR_NAMES[i] ?? `Colour ${i + 1}`;
+  const defaultIndex = familyPaletteIndex(familyId);
+  const selected = value === null ? null : value.toLowerCase();
+  return (
+    <div className="fx-form-row">
+      <div className="fx-form-label" id="fx-family-colour-label">Colour</div>
+      <div className="fx-swatches" role="radiogroup" aria-labelledby="fx-family-colour-label">
+        <label className={cx('fx-swatch fx-swatch-default', selected === null && 'is-selected')} title={`Default (${colorName(defaultIndex)})`}>
+          <input
+            type="radio"
+            name="fx-family-colour"
+            className="fx-sr-only"
+            checked={selected === null}
+            onChange={() => onChange(null)}
+            aria-label={`Default colour (${colorName(defaultIndex)})`}
+          />
+          <span className="fx-swatch-dot" style={familyAccentStyle(FAMILY_PALETTE[defaultIndex])} aria-hidden="true" />
+          <span className="fx-swatch-text" aria-hidden="true">Default</span>
+        </label>
+        {FAMILY_PALETTE.map((hex, i) => (
+          <label key={hex} className={cx('fx-swatch', selected === hex && 'is-selected')} title={colorName(i)}>
+            <input
+              type="radio"
+              name="fx-family-colour"
+              className="fx-sr-only"
+              checked={selected === hex}
+              onChange={() => onChange(hex)}
+              aria-label={colorName(i)}
+            />
+            <span className="fx-swatch-dot" style={familyAccentStyle(hex)} aria-hidden="true" />
+          </label>
+        ))}
+      </div>
+      <div className="fx-settings-note">
+        On this family&apos;s card and page edge, its sidebar dot and its Holdings &amp; Funds row. Applied when you press Save; kept on this PC only.
+      </div>
     </div>
   );
 }
@@ -5601,7 +6686,7 @@ function ZerodhaTotpPage() {
   }
 
   const progressPct = (secondsLeft / 30) * 100;
-  const progressColor = secondsLeft <= 5 ? '#ef4444' : secondsLeft <= 10 ? '#f59e0b' : '#22c55e';
+  const progressColor = secondsLeft <= 5 ? 'var(--signal-danger)' : secondsLeft <= 10 ? 'var(--signal-warn)' : 'var(--signal-ok)';
 
   return (
     <div style={{ padding: '24px 28px', maxWidth: 480 }}>
@@ -5654,7 +6739,7 @@ function ZerodhaTotpPage() {
               </div>
             </>
           ) : (
-            <div style={{ color: '#ef4444', fontSize: 13 }}>Failed to generate TOTP. Check that the TOTP secret is set correctly.</div>
+            <div style={{ color: 'var(--signal-danger)', fontSize: 13 }}>Failed to generate TOTP. Check that the TOTP secret is set correctly.</div>
           )}
         </div>
       )}
@@ -5915,9 +7000,9 @@ function RechargeTrackerPage() {
           <tbody>
             {entries.map(e => {
               const { expiryDate, status, label } = computeRechargeStatus(e.recharge_date, e.validity_days);
-              const statusColor = status === 'expired' ? '#ef4444'
-                : status === 'expiring-soon' ? '#f59e0b'
-                : status === 'active' ? '#22c55e'
+              const statusColor = status === 'expired' ? 'var(--signal-danger)'
+                : status === 'expiring-soon' ? 'var(--signal-warn)'
+                : status === 'active' ? 'var(--signal-ok)'
                 : 'var(--text-muted, #888)';
               return (
                 <tr
@@ -5960,6 +7045,7 @@ function RechargeTrackerPage() {
 const HF_STORE_KEY = 'ipo.holdingsFunds.excluded.v1';
 
 function HoldingsFundsView({ families, members }: { families: Family[]; members: Record<number, Member[]> }) {
+  const accentOf = useFamilyAccents();
   const [excludedFamilies, setExcludedFamilies] = useState<Set<number>>(() => new Set());
   const [excludedMembers, setExcludedMembers] = useState<Set<number>>(() => new Set());
   const [openFamilies, setOpenFamilies] = useState<Set<number>>(() => new Set());
@@ -6060,10 +7146,11 @@ function HoldingsFundsView({ families, members }: { families: Family[]; members:
               const open = openFamilies.has(r.family.id);
               return (
                 <Fragment key={r.family.id}>
-                  <tr className={`hf-family${r.familyIncluded ? '' : ' hf-excluded'}`}>
+                  <tr className={`hf-family fx-family-edge${r.familyIncluded ? '' : ' hf-excluded'}`} style={familyAccentStyle(accentOf(r.family.id))}>
                     <td><input type="checkbox" checked={r.familyIncluded} onChange={() => toggleFamily(r.family.id)} title="Include this family in the total" /></td>
                     <td>
                       <button className="hf-expand" onClick={() => toggleOpen(r.family.id)}>{open ? '▾' : '▸'}</button>
+                      <span className="fx-family-dot" aria-hidden="true" />
                       <b>{r.family.family_name}</b>
                       <span className="hf-sub"> · {r.memberRows.length} member{r.memberRows.length === 1 ? '' : 's'}</span>
                     </td>

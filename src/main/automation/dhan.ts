@@ -23,7 +23,7 @@
  */
 
 import { Download, Page, Locator } from 'playwright';
-import { otpOrManual, otpPromptOnPage } from './manualStep';
+import { notifyUserTurn, otpOrManual, otpPromptOnPage } from './manualStep';
 import { DownloadedBrokerReport, LoginAdapter, LoginCredentials, resolveBrowserDownload } from './browser';
 
 // Skip the platform-select screen entirely by deep-linking to the
@@ -260,6 +260,12 @@ async function dhanLogin(
     console.warn('[Dhan] Neither mobile field nor mobile-switch button appeared in 30s.');
     await dumpDiagnostics(page, 'qr-screen');
     console.warn('[Dhan] Please complete login manually — copy the diagnostic above so we can fix selectors.');
+    notifyUserTurn({
+      label: 'Dhan',
+      title: 'Finish logging in',
+      message: 'The app could not open the mobile-number login. Log in yourself in the Dhan window (or scan the QR code with the Dhan app).',
+      page,
+    });
     return;
   }
 
@@ -438,6 +444,12 @@ async function dhanLogin(
     const filled = await fillDigits(page, pin, 'PIN');
     if (!filled) {
       console.warn('[Dhan] Could not find PIN input(s) to fill.');
+      notifyUserTurn({
+        label: 'Dhan',
+        title: 'Enter your PIN',
+        message: 'The app could not type your PIN. Type it in the Dhan window to finish logging in.',
+        page,
+      });
       return;
     }
 

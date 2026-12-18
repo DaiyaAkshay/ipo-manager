@@ -1,4 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron';
+// Type-only (erased at build): the shapes main sends over these channels.
+import type { BalanceObservation } from '../main/history/observations';
+import type { MainUiPrefs } from '../main/uiPrefs';
+import type { UserTurnPayload as UserTurnAlert } from '../main/userTurnAlerts';
+
+export type { BalanceObservation, MainUiPrefs, UserTurnAlert };
 
 const api = {
   vault: {
@@ -125,6 +131,19 @@ const api = {
   shell: {
     openExternal: (url: string) => ipcRenderer.invoke('shell:openExternal', url)
   },
+  history: {
+    /** Balance / broker-report observations, ascending by `at`: every one in the
+     *  last `sinceDays` days (clamped 1–400) plus each account's latest one
+     *  before that window. Rebuilt from the audit log; [] if the vault is locked. */
+    observations: (sinceDays: number): Promise<BalanceObservation[]> =>
+      ipcRenderer.invoke('history:observations', { sinceDays }),
+  },
+  uiPrefs: {
+    get: (): Promise<MainUiPrefs> => ipcRenderer.invoke('uiPrefs:get'),
+    /** Saves the patch and returns the prefs now in effect. */
+    set: (patch: { desktopAlerts?: boolean }): Promise<MainUiPrefs> =>
+      ipcRenderer.invoke('uiPrefs:set', patch),
+  },
   backup: {
     status: () => ipcRenderer.invoke('backup:status'),
     getConfig: () => ipcRenderer.invoke('backup:getConfig'),
@@ -187,6 +206,14 @@ const api = {
       const handler = (_: Electron.IpcRendererEvent, data: any) => cb(data);
       ipcRenderer.on('account:balanceUpdated', handler);
       return () => ipcRenderer.off('account:balanceUpdated', handler);
+    },
+    /** Push event: a bank/broker window is waiting for the user (OTP, CAPTCHA,
+     *  security step). Main already showed the Windows notification if desktop
+     *  alerts are on; the renderer plays the sound. Returns a cleanup function. */
+    onUserTurn: (cb: (e: UserTurnAlert) => void): (() => void) => {
+      const handler = (_: Electron.IpcRendererEvent, data: UserTurnAlert) => cb(data);
+      ipcRenderer.on('automation:userTurn', handler);
+      return () => ipcRenderer.off('automation:userTurn', handler);
     },
   },
   updater: {
