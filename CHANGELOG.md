@@ -22,7 +22,7 @@ On the dashboard:
 
 Fixed:
 
-- A broker report the app cannot read (for example still password-protected) no longer looks like an update. The file is saved, a message says the figure is unchanged, and the row keeps its previous figure **and that figure's time**. Before, the time jumped to "just now" beside an old or blank figure.
+- A broker report the app cannot open (for example still password-protected) no longer looks like an update. The file is saved, a message says the figure is unchanged, and the row keeps its previous figure **and that figure's time**. Before, the time jumped to "just now" beside an old or blank figure.
 - The "Excess" figure in an open family card is no longer red. Like the "Over" pill, being above the minimum is neutral; only a shortfall is red.
 - Dhan and Angel: when the app asks you to finish the login yourself (PIN, MPIN or QR code), it now waits up to 90 s for you. Before, it moved on at once and could navigate away while you were typing.
 
