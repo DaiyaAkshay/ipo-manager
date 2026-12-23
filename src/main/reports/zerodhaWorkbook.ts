@@ -255,8 +255,14 @@ function deriveHoldingPnl(input: {
   return { totalQuantity, investedValue, presentValue, unrealizedPnl, unrealizedPnlPct };
 }
 
+/**
+ * Totals come from the holdings. A sheet whose holdings or prices could not be
+ * read (a changed layout, an empty account) keeps the totals it states itself,
+ * or none: never a made-up 0, which the dashboard would show as a new figure.
+ */
 function recomputeSummaryFromHoldings(summary: ZerodhaReportSummary, holdings: ZerodhaHoldingRow[]): ZerodhaReportSummary {
   const scoped = holdings.filter(h => h.sheetName === summary.sheetName);
+  if (!scoped.some(h => h.previousClosingPrice !== null)) return summary;
   let investedValue = 0;
   let presentValue = 0;
 
