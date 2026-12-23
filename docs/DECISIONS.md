@@ -259,6 +259,6 @@ The owner chose all 14 suggested audio-visual features.
   owner's PC, and the live bank and broker pages.
 - To run the app safely for a test, a separate data folder is not enough: the
   field key and the Gmail token sit in Windows Credential Manager under one
-  fixed name, shared by every profile. Load a stand-in for `keytar` first
-  (`electron -r stub.cjs .`) and point `userData` and `IPO_DATA_DIR` at a
-  temporary folder.
+  fixed name, shared by every profile. `scripts/e2e/run.cjs` replaces `keytar`
+  with an in-memory stand-in, uses temporary folders and answers for the bank
+  itself. Start from that script; never run a test copy without it.

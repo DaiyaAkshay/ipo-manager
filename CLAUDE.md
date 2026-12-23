@@ -15,6 +15,7 @@ npm run build        # compile to out/
 npm run build:win    # Windows NSIS installer → dist/
 npm test             # vitest (pure modules: backup/syncPolicy, backup/replicator, email/otpParse, logging redaction)
 npx tsc --noEmit     # type-check — keep at 0 errors
+node scripts/e2e/run.cjs  # after a build: the real app end to end, isolated (never test on the real vault)
 ```
 
 Keep sync decisions in `backup/syncPolicy.ts` and OTP parsing in `email/otpParse.ts` pure (no Electron/keytar/native imports) so they stay unit-testable.

@@ -34,6 +34,10 @@ Before building, run `npm test`, `npm run test:native`, and `npx tsc --noEmit`.
 The native test runner uses Electron and must pass the backup/restore and cipher
 tests that plain Node skips. Use synthetic vaults only for release checks.
 
+Then `npm run build` and `node scripts/e2e/run.cjs`: it runs the built app from
+first start to a fetched balance, isolated from your real vault, Credential
+Manager and every bank (about a minute). Add `--shots <folder>` for pictures.
+
 From the project folder (`H:\ipo-manager_1\ipo-manager`):
 
 1. **Bump the version.** Edit `"version"` in `package.json` (e.g. `0.3.5` →
