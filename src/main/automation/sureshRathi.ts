@@ -55,7 +55,7 @@ export const sureshRathiAdapter: LoginAdapter = {
     notifyUserTurn({
       label: 'Suresh Rathi',
       title: 'Finish logging in',
-      message: 'Type the OTP / CAPTCHA and log in in the Suresh Rathi window.',
+      message: 'Type the OTP / CAPTCHA in the Suresh Rathi window and log in.',
       page,
     });
     console.log('[Suresh Rathi] Browser remains open for the IPO application.');

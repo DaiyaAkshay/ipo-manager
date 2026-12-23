@@ -20,6 +20,7 @@
  */
 
 import type Database from 'better-sqlite3-multiple-ciphers';
+import { reportValueSql } from '../db/portfolioSql';
 
 export type BalanceObservation =
   | { kind: 'BANK'; accountId: number; memberId: number; code: string; balance: string; at: string }
@@ -50,7 +51,7 @@ export interface HistoryReportRow {
   broker_account_id: number;
   member_id: number;
   downloaded_at: unknown;
-  /** REPORT_VALUES_SQL's portfolio_value; null when the report has no figures. */
+  /** Null when the report has no figures. */
   portfolio_value: number | null;
 }
 
@@ -210,7 +211,8 @@ export function buildObservations(
 
   for (const report of [...reports].sort((a, b) => a.id - b.id)) {
     // A report saved without readable figures (password-protected, unknown
-    // layout) has no value: skipped, so the history keeps the previous one.
+    // layout) has no value: skipped, so the history keeps the previous one,
+    // like the dashboard's own row (db/portfolioSql.ts).
     const value = report.portfolio_value;
     if (typeof value !== 'number' || !Number.isFinite(value)) continue;
     // Same pairing as the dashboard query: broker_account_id AND member_id.
@@ -246,53 +248,59 @@ export function buildObservations(
   return [...baselines.values(), ...inWindow].sort(byTime).map(e => e.obs);
 }
 
-/**
- * Portfolio value per stored report — the same CASE that the members:byFamily
- * handler in ipc.ts uses for an account's latest report (keep the two in
- * step): the first COMBINED summary with a present value, else the sum of all
- * present values; NULL when the report has none. Computed in SQL so the
- * latest observation matches the dashboard's figure exactly (SQLite's SUM).
- */
+/** Portfolio value per stored report: the expression the dashboard's broker rows use (db/portfolioSql.ts). */
 const REPORT_VALUES_SQL = `
   SELECT r.id, r.broker_account_id, r.member_id, r.downloaded_at,
-    CASE
-      WHEN EXISTS (
-        SELECT 1
-        FROM broker_portfolio_report_summaries s
-        WHERE s.report_id = r.id
-          AND s.asset_scope = 'COMBINED'
-          AND s.present_value IS NOT NULL
-      ) THEN (
-        SELECT s.present_value
-        FROM broker_portfolio_report_summaries s
-        WHERE s.report_id = r.id
-          AND s.asset_scope = 'COMBINED'
-          AND s.present_value IS NOT NULL
-        ORDER BY s.id
-        LIMIT 1
-      )
-      ELSE (
-        SELECT SUM(s.present_value)
-        FROM broker_portfolio_report_summaries s
-        WHERE s.report_id = r.id
-          AND s.present_value IS NOT NULL
-      )
-    END AS portfolio_value
+    ${reportValueSql('r.id')} AS portfolio_value
   FROM broker_portfolio_reports r
   ORDER BY r.id
 `;
 
-/** Read the vault and build the observations (IPC 'history:observations'). */
+const sqlList = (kind: 'BANK' | 'BROKER') => Object.keys(BALANCE_AUDIT_ACTIONS)
+  .filter(action => BALANCE_AUDIT_ACTIONS[action] === kind)
+  .map(action => `'${action}'`)
+  .join(', ');
+
+/** A successful balance read with a figure in it (buildObservations checks the same again). */
+const IS_BALANCE_ROW_SQL = `
+  action IN (${sqlList('BANK')}, ${sqlList('BROKER')})
+  AND status = 'SUCCESS'
+  AND substr(details, 1, ${BALANCE_PREFIX.length}) = '${BALANCE_PREFIX}'
+  AND trim(substr(details, ${BALANCE_PREFIX.length + 1})) <> ''`;
+
+/** Every balance read since a date. */
+const RECENT_BALANCES_SQL = `
+  SELECT id, ts, member_id, action, target, status, details
+  FROM audit_log
+  WHERE ts >= ? AND ${IS_BALANCE_ROW_SQL}`;
+
+/**
+ * Each account's last balance read before that date. SQLite fills the plain
+ * columns of a MAX() query from the row that holds the maximum; "T" becomes a
+ * space so ISO text and CURRENT_TIMESTAMP text of one day compare by time.
+ */
+const BASELINE_BALANCES_SQL = `
+  SELECT id, ts, member_id, action, target, status, details, MAX(replace(ts, 'T', ' '))
+  FROM audit_log
+  WHERE NOT (ts >= ?) AND ${IS_BALANCE_ROW_SQL}
+  GROUP BY member_id, target, action IN (${sqlList('BANK')})`;
+
+/**
+ * Read the vault and build the observations (IPC 'history:observations').
+ *
+ * Only the audit rows the window needs are loaded: audit_log is never pruned,
+ * and this runs after every fetch on the thread that also drives the bank
+ * windows (reading all of it took 0.4 s at 50,000 rows).
+ */
 export function readBalanceObservations(db: Database.Database, opts: BuildObservationsOptions): BalanceObservation[] {
-  const actions = Object.keys(BALANCE_AUDIT_ACTIONS);
-  const auditRows = db.prepare(`
-    SELECT id, ts, member_id, action, target, status, details
-    FROM audit_log
-    WHERE action IN (${actions.map(() => '?').join(', ')})
-      AND status = 'SUCCESS'
-      AND substr(details, 1, ${BALANCE_PREFIX.length}) = '${BALANCE_PREFIX}'
-    ORDER BY id
-  `).all(...actions) as HistoryAuditRow[];
+  // A bare date compares correctly with "YYYY-MM-DD HH:MM:SS" and with ISO
+  // text; the day before the window also covers times written with an offset.
+  const windowStart = opts.now.getTime() - clampSinceDays(opts.sinceDays) * DAY_MS;
+  const from = new Date(windowStart - DAY_MS).toISOString().slice(0, 10);
+  const auditRows = [
+    ...db.prepare(BASELINE_BALANCES_SQL).all(from),
+    ...db.prepare(RECENT_BALANCES_SQL).all(from),
+  ] as HistoryAuditRow[];
   const banks = db.prepare('SELECT id, member_id, bank_code AS code FROM bank_accounts').all() as HistoryAccountRow[];
   const brokers = db.prepare('SELECT id, member_id, broker_code AS code FROM broker_accounts').all() as HistoryAccountRow[];
   const reports = db.prepare(REPORT_VALUES_SQL).all() as HistoryReportRow[];

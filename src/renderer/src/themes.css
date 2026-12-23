@@ -17,6 +17,7 @@
      --on-accent, --on-solid    text on accent / danger fills
      --figure-*      bright balance and P&L figures
      --banner-*, --checkbox-accent, --select-arrow   (AU IPO dialog, selects)
+     --*-opacity     how far stale, excluded and label text is dimmed
      --text-muted, --surface-2, --border, --text-faint, --text-subtle,
      --text-dim, --signal-*, --selected-bg, --on-selected
                      read by inline styles in the .tsx files
@@ -155,6 +156,13 @@
   --figure-portfolio: #2c5e98;         /* 6.3:1 */
   --figure-positions: #6a3f8f;         /* 7.3:1 */
   --figure-negative: #a13d26;          /* 6.2:1 */
+  --chip-savings: #23603b;             /* 4.9:1 on a hovered (--bg-3) family row */
+  --chip-deposit: #7a4e00;             /* 4.7:1 */
+
+  /* Dimmed less than dark: ink figures start at 6:1, dark's at 10:1 and up. */
+  --stale-opacity: 0.74;               /* 3.4:1, large figures */
+  --excluded-opacity: 0.62;            /* 4.5:1 */
+  --chip-label-opacity: 1;             /* 4.5:1; small, spaced capitals set it apart */
 
   --banner-ready-text: #23603b;
   --banner-caution-text: #7a4e00;

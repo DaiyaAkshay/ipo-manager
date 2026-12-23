@@ -16,6 +16,7 @@ Encrypted local vault and login automation for managing family IPO applications.
 - Auto-fills usernames + passwords and waits for the OTP from your Gmail (via Gmail API with read-only OAuth scope).
 - Hands control back to you at the bank's IPO page — **you click "Submit" yourself for every bid**. This is intentional.
 - Keeps an audit log of every login attempt, success or failure.
+- Themes (Dark, AMOLED, Ledger), optional sounds and a Windows alert when a bank needs you: **⚙ Settings & data → Appearance & sound…**. Sounds are off by default.
 
 ## Tech stack
 

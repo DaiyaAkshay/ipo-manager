@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { DEFAULT_UI_PREFS, getUiPrefs } from '../fx/prefs';
 
 interface Props {
   onDone: () => void;
@@ -52,7 +53,10 @@ export default function SplashScreen({ onDone }: Props) {
   );
 }
 
+/** Plays with every sound pack, Off included; follows the volume (unchanged at the default one). */
 function playUnlockChime() {
+  const peak = 0.14 * (getUiPrefs().volume / DEFAULT_UI_PREFS.volume);
+  if (!(peak > 0)) return;
   try {
     const ctx = new AudioContext();
     const t = ctx.currentTime;
@@ -71,7 +75,7 @@ function playUnlockChime() {
       osc.frequency.value = freq;
       const s = t + delay;
       gain.gain.setValueAtTime(0, s);
-      gain.gain.linearRampToValueAtTime(0.14, s + 0.025);
+      gain.gain.linearRampToValueAtTime(peak, s + 0.025);
       gain.gain.exponentialRampToValueAtTime(0.001, s + 0.36);
       osc.start(s);
       osc.stop(s + 0.38);

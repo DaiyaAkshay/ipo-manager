@@ -905,12 +905,12 @@ input, textarea { user-select: text; }
   border: 1px solid transparent;
 }
 .family-bal-chip.savings {
-  color: var(--success);
+  color: var(--chip-savings);
   background: rgba(var(--tint-success-rgb),0.09);
   border-color: rgba(var(--tint-success-rgb),0.25);
 }
 .family-bal-chip.deposit {
-  color: var(--warn);
+  color: var(--chip-deposit);
   background: rgba(var(--tint-warn-rgb),0.09);
   border-color: rgba(var(--tint-warn-rgb),0.25);
 }
@@ -921,7 +921,7 @@ input, textarea { user-select: text; }
   font-weight: 400;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  opacity: 0.65;
+  opacity: var(--chip-label-opacity);
 }
 
 /* ── Member row ── */
@@ -1576,6 +1576,7 @@ input, textarea { user-select: text; }
 }
 .bm-strip-ok        { border-left: 3px solid rgba(var(--tint-success-rgb),0.55); }
 .bm-strip-attention { border-left: 3px solid rgba(var(--tint-danger-rgb),0.55); }
+.bm-strip-over,
 .bm-strip-nolimit,
 .bm-strip-nodata,
 .bm-strip-loading   { border-left: 3px solid var(--line-2); }
@@ -1620,7 +1621,7 @@ input, textarea { user-select: text; }
 }
 .bm-strip-nil  { color: var(--text-3); font-weight: 400; }
 .bm-strip-fd   { color: var(--warn); }
-.bm-strip-ok   { color: var(--success); }
+.bm-strip-good { color: var(--success); }
 .bm-strip-bad  { color: var(--danger); }
 
 .bm-strip-warn {
@@ -1963,6 +1964,13 @@ input, textarea { user-select: text; }
   --figure-portfolio: #add0fb;
   --figure-positions: #e0b7f4;
   --figure-negative: #ffb39d;          /* losses */
+  --chip-savings: var(--success);      /* family-row chips */
+  --chip-deposit: var(--warn);
+
+  /* How far figures and labels are dimmed (opacity) */
+  --stale-opacity: 0.5;                /* figures older than 3 days */
+  --excluded-opacity: 0.45;            /* unticked Holdings & Funds rows */
+  --chip-label-opacity: 0.65;
 
   /* AU IPO dialog */
   --banner-ready-text: #c9f0cb;
@@ -3414,7 +3422,7 @@ body {
 .hf-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .hf-table .num { text-align: right; font-family: var(--mono); white-space: nowrap; }
 .hf-table tr.hf-family { background: var(--bg-2); }
-.hf-table tr.hf-excluded td { opacity: 0.45; }
+.hf-table tr.hf-excluded td { opacity: var(--excluded-opacity); }
 .hf-table tr.hf-excluded td:first-child { opacity: 1; }
 .hf-sub { color: var(--text-2); font-size: 12px; }
 .hf-expand { background: none; border: none; color: var(--text-1); cursor: pointer; padding: 0 6px 0 0; font-size: 12px; }
@@ -3442,7 +3450,7 @@ body {
 /* Item 3: stale figures (older than 3 days) */
 .account-time-cell.is-stale { color: var(--warn) !important; }
 .account-table tr.row-stale .account-inline-metric strong,
-.account-table tr.row-stale .account-number-cell { opacity: 0.5; }
+.account-table tr.row-stale .account-number-cell { opacity: var(--stale-opacity); }
 
 /* Item 4: delete family lives in Edit Family, behind typing the name */
 .danger-zone {

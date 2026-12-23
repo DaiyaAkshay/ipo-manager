@@ -18,6 +18,7 @@ import fyersLogo from '../assets/logos/fyers.png';
 import growwLogo from '../assets/logos/groww.png';
 import { MarketIntelPage } from './MarketIntel';
 import { DevCredit } from '../components/DevCredit';
+import { ModalShell } from '../components/ModalShell';
 import { CountUp } from '../components/fx/CountUp';
 import { Sparkline } from '../components/fx/Sparkline';
 import { FreshnessRing } from '../components/fx/FreshnessRing';
@@ -96,7 +97,7 @@ interface Member {
 }
 /** Summary of a finished bulk refresh, shown as "6 of 7 updated" in its toast. */
 interface ToastDone { fetched: number; total: number; tone: 'ok' | 'partial' | 'failed'; }
-interface Toast { id: number; kind: 'success' | 'error' | 'info'; text: string; done?: ToastDone; }
+interface Toast { id: number; kind: 'success' | 'error' | 'info'; text: string; done?: ToastDone; /** "… needs you": goes when that login ends. */ turn?: boolean; }
 interface GmailStatus {
   state: 'connected' | 'not_connected' | 'needs_reauth' | 'missing_credentials' | 'error';
   configured: boolean;
@@ -628,8 +629,8 @@ function TotalsRow({ parts, broker, className = 'grand-total-row', trends = null
   const overall = computeOverall(parts, broker);
   const anyBroker = broker.holdings > 0 || broker.funds !== 0;
   if (bankTotal <= 0 && !anyBroker && parts.outstanding <= 0) return null;
-  const money = (value: number) => (
-    <CountUp value={value} format={formatTableAmount} flash={animate} durationMs={animate ? undefined : 0} />
+  const money = (value: number, goodWhen: 'up' | 'down' = 'up') => (
+    <CountUp value={value} format={formatTableAmount} flash={animate} durationMs={animate ? undefined : 0} goodWhen={goodWhen} />
   );
   return (
     <div className={className}>
@@ -653,7 +654,7 @@ function TotalsRow({ parts, broker, className = 'grand-total-row', trends = null
         <span className="grand-total-chip funds" title="Free funds in broker accounts"><span className="chip-label">Broker funds</span>{money(broker.funds)}</span>
       )}
       {parts.outstanding > 0 && (
-        <span className="grand-total-chip outstanding" title="Loan / overdraft outstanding (Kotak) — subtracted from Overall"><span className="chip-label">Loan O/S</span>{money(parts.outstanding)}</span>
+        <span className="grand-total-chip outstanding" title="Loan / overdraft outstanding (Kotak) — subtracted from Overall"><span className="chip-label">Loan O/S</span>{money(parts.outstanding, 'down')}</span>
       )}
       {(anyBroker || parts.outstanding > 0) && (
         <TrendChip tone="overall" label="Overall" values={trends?.overall} labels={trends?.labels} delta={changes ? changes.overall : null}>
@@ -1129,6 +1130,9 @@ export default function Dashboard() {
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [appVersion,    setAppVersion]    = useState<string>('');
   const [members,       setMembers]       = useState<Record<number, Member[]>>({});
+  // Families load one by one, so the grand figures step up a few times. False
+  // until all are in: no roll or green flash for that (it is not money arriving).
+  const [grandSettled,  setGrandSettled]  = useState(false);
   const [busy,          setBusy]          = useState<string | null>(null);
   const [bulkBusy,      setBulkBusy]      = useState<string | null>(null);
   const [toasts,        setToasts]        = useState<Toast[]>([]);
@@ -1203,9 +1207,9 @@ export default function Dashboard() {
   // â"€â"€ Data loading â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
   // `durationMs` (default 4 s) keeps a toast up longer, e.g. "SBI needs you in the browser".
-  const showToast = useCallback((kind: Toast['kind'], text: string, extra?: { done?: ToastDone; durationMs?: number }) => {
+  const showToast = useCallback((kind: Toast['kind'], text: string, extra?: { done?: ToastDone; durationMs?: number; turn?: boolean }) => {
     const id = Date.now() + Math.random();
-    setToasts(t => [...t, { id, kind, text, done: extra?.done }]);
+    setToasts(t => [...t, { id, kind, text, done: extra?.done, turn: extra?.turn }]);
     setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), extra?.durationMs ?? 4000);
   }, []);
 
@@ -1426,6 +1430,12 @@ export default function Dashboard() {
     }
   }, []);
 
+  /** The vault was replaced underneath the UI (sync pull, import, restore): forget every cached member list. */
+  function dropMembers() {
+    setMembers({});
+    setGrandSettled(false);
+  }
+
   // Initial load
   useEffect(() => { loadFamilies(); loadGmailStatus(); loadBackupStatus(); }, []);
 
@@ -1438,7 +1448,7 @@ export default function Dashboard() {
       const diffMin = Math.round((Date.now() - new Date(data.snapshotTimestamp).getTime()) / 60000);
       const ago = !Number.isFinite(diffMin) || diffMin < 2 ? 'just now' : diffMin < 60 ? `${diffMin}m ago` : `${Math.round(diffMin / 60)}h ago`;
       showToast('info', `Synced changes from ${data.sourceHost || 'your other PC'} (saved ${ago}).`);
-      setMembers({});
+      dropMembers();
       loadFamilies();
       loadBackupStatus();
     });
@@ -1497,10 +1507,16 @@ export default function Dashboard() {
   useEffect(() => {
     const off = window.api.events.onUserTurn(e => {
       playSound('your-turn');
-      showToast('info', `${e.label} needs you in the browser — ${e.title}`, { durationMs: USER_TURN_TOAST_MS });
+      showToast('info', `${e.label} needs you in the browser — ${e.title}`, { durationMs: USER_TURN_TOAST_MS, turn: true });
     });
     return () => { if (typeof off === 'function') off(); };
   }, [showToast]);
+
+  // The step is over once its login has ended: don't go on saying "needs you".
+  // (Alerts raised as a login hands over to the user come after this.)
+  useEffect(() => {
+    if (busy === null) setToasts(t => (t.some(x => x.turn) ? t.filter(x => !x.turn) : t));
+  }, [busy]);
 
   // Sound packs: a soft click when a main action button is pressed. One
   // listener for the whole page; playSound stays silent while sounds are Off.
@@ -2135,6 +2151,15 @@ export default function Dashboard() {
     try {
       const result: any = await window.api.reports.downloadBrokerPortfolio(memberId, broker.id);
       if (result?.ok) {
+        if (result.figuresRead === false) {
+          // The file is saved, but nothing on the row changed: no chime, no ✓.
+          showToast('error', result.passwordProtected
+            ? `${broker.broker_code} report saved, but it is password-protected and this member's saved PAN, client ID, date of birth and mobile did not open it. The portfolio figure is unchanged.`
+            : `${broker.broker_code} report saved, but its figures could not be read. The portfolio figure is unchanged.`,
+            { durationMs: 12_000 }); // a long one to read
+          playSound('error');
+          return result;
+        }
         const parsedNote = typeof result.parsedHoldingCount === 'number'
           ? ` . Parsed ${result.parsedHoldingCount} holdings`
           : '';
@@ -2902,7 +2927,7 @@ export default function Dashboard() {
       if (result?.cancelled) return;
       if (result?.ok) {
         showToast('success', `Imported ${result.familiesImported} families, ${result.membersImported} members`);
-        setMembers({});
+        dropMembers();
         loadFamilies();
       } else {
         showToast('error', result?.error || 'Import failed');
@@ -3312,7 +3337,7 @@ export default function Dashboard() {
         }
         setModal({ type: 'none' });
         // Reload everything from the restored DB
-        setMembers({});
+        dropMembers();
         await loadFamilies();
         await loadBackupStatus();
       } else {
@@ -3460,11 +3485,9 @@ export default function Dashboard() {
     [observations, families, members, grandParts.savings, grandBroker.holdings, grandOverall, todayKey],
   );
 
-  // Families load one by one at start-up, so the grand figures step up a few
-  // times: no roll or green flash for that, only once everything is loaded
-  // (set one render later, so the last loading step does not animate either).
+  // Settled one render after the last family is in, so that step does not
+  // animate either.
   const allMembersLoaded = families.length > 0 && families.every(f => !!members[f.id]);
-  const [grandSettled, setGrandSettled] = useState(false);
   useEffect(() => {
     if (allMembersLoaded && !grandSettled) setGrandSettled(true);
   }, [allMembersLoaded, grandSettled]);
@@ -3656,7 +3679,7 @@ export default function Dashboard() {
                             <FreshnessRing iso={bank.balance_fetched_at} size={22} staleAfterHours={STALE_AFTER_DAYS * 24}>
                               <LogoThumb key={bank.bank_code} kind="bank" code={bank.bank_code} pulse={fetching} />
                             </FreshnessRing>
-                            {fetching ? <span className="fx-fetch-label">Fetching…</span> : <span>{bank.bank_code}</span>}
+                            {fetching ? <span className="fx-fetch-label">Fetching</span> : <span>{bank.bank_code}</span>}
                           </button>
                           {updated !== undefined && (
                             <span key={updated} className="fx-tick fx-tick-transient fx-row-tick" role="img" aria-label="Updated">✓</span>
@@ -3686,7 +3709,7 @@ export default function Dashboard() {
                               {parts.loan && parts.outstanding > 0 && (
                                 <span className="account-inline-metric deposit" title="Loan / overdraft: amount outstanding" style={{ color: 'var(--danger)' }}>
                                   <span>O/S</span>
-                                  <strong><CountUp value={parts.outstanding} format={formatTableAmount} /></strong>
+                                  <strong><CountUp value={parts.outstanding} format={formatTableAmount} goodWhen="down" /></strong>
                                 </span>
                               )}
                               {parts.savings === 0 && parts.deposit === 0 && !(parts.loan && (parts.withdrawable > 0 || parts.outstanding > 0)) && (
@@ -3758,7 +3781,7 @@ export default function Dashboard() {
                             </FreshnessRing>
                             {opening
                               // A bulk run fetches balances; a single click only opens the login.
-                              ? <span className="fx-fetch-label">{bulkBusy ? 'Fetching…' : 'Opening…'}</span>
+                              ? <span className="fx-fetch-label">{bulkBusy ? 'Fetching' : 'Opening'}</span>
                               : <span>{broker.broker_code}</span>}
                           </button>
                           {updated !== undefined && (
@@ -3858,7 +3881,7 @@ export default function Dashboard() {
                 alignItems: 'center',
               }}
             >
-              <span style={{ display: 'inline-block', animation: checkingUpdate ? 'splash-spin 0.9s linear infinite' : 'none' }}>⟳</span>
+              <span className={checkingUpdate ? 'fx-spin' : undefined} style={{ display: 'inline-block' }}>⟳</span>
             </button>
           </div>
           <div className="brand-sub">
@@ -4096,12 +4119,12 @@ export default function Dashboard() {
         {selectedView === 'all' && (
           <>
             <WhatsNewCard onChooseTheme={() => openAppearance('theme')} />
-            <div className="page-head">
+            <div className="page-head" tabIndex={-1}>
               <div>
                 <Greeting onAddName={() => openAppearance('name')} onOpenMarket={() => setSelectedView('market')} />
                 <div className="page-title">All Members</div>
                 <div className="page-meta" style={{ marginTop: 4 }}>
-                  {families.length} {families.length === 1 ? 'family' : 'families'} · {totalMembers} members
+                  {families.length} {families.length === 1 ? 'family' : 'families'} · {totalMembers} {totalMembers === 1 ? 'member' : 'members'}
                   {grandFresh && grandFresh.members > 0 && (
                     <FreshTodayBadge
                       stamps={grandFresh.stamps}
@@ -4419,7 +4442,7 @@ export default function Dashboard() {
 
                       {/* Balance strip */}
                       {loaded && (minLimit > 0 || hasBmData || missingBal.length > 0) && (
-                        <div className={`bm-strip bm-strip-${bmStatus}`}>
+                        <div className={`bm-strip bm-strip-${bmStatus === 'attention' && !(diff !== null && diff < 0) ? 'over' : bmStatus}`}>
                           <div className="bm-strip-metrics">
                             <div className="bm-strip-item">
                               <span className="bm-strip-label">Min Limit</span>
@@ -4448,7 +4471,7 @@ export default function Dashboard() {
                                 <div className="bm-strip-sep" />
                                 <div className="bm-strip-item">
                                   <span className="bm-strip-label">{diff >= 0 ? 'Excess' : 'Shortfall'}</span>
-                                  <span className={`bm-strip-value ${bmStatus === 'ok' ? 'bm-strip-ok' : 'bm-strip-bad'}`}>
+                                  <span className={cx('bm-strip-value', bmStatus === 'ok' && 'bm-strip-good', diff < 0 && 'bm-strip-bad')}>
                                     {diffLabel}
                                   </span>
                                 </div>
@@ -4528,7 +4551,7 @@ export default function Dashboard() {
                 <div>
                   <div className="page-title">{selectedFamily.family_name}</div>
                   <div className="page-meta" style={{ marginTop: 4 }}>
-                    {sfMembers.length} members
+                    {sfMembers.length} {sfMembers.length === 1 ? 'member' : 'members'}
                   </div>
                   <TotalsRow parts={sfp} broker={computeFamilyBrokerMoney(sfMembers)} />
                   {(() => {
@@ -4580,11 +4603,10 @@ export default function Dashboard() {
 
       {/* â"€â"€ Modals â"€â"€ */}
       {isModalOpen && (
-        <div
-          className="modal-overlay"
-          onClick={() => (modal.type === 'prepare-au-bid' || modal.type === 'review-au-bid' ? cancelAuIpoBatch() : setModal({ type: 'none' }))}
+        <ModalShell
+          className={cx(isPortfolioModal && 'portfolio-modal', modal.type === 'member-card' && 'member-card-modal')}
+          onBackdrop={() => (modal.type === 'prepare-au-bid' || modal.type === 'review-au-bid' ? cancelAuIpoBatch() : setModal({ type: 'none' }))}
         >
-          <div className={`modal ${isPortfolioModal ? 'portfolio-modal' : ''} ${modal.type === 'member-card' ? 'member-card-modal' : ''}`} onClick={e => e.stopPropagation()}>
 
             {modal.type === 'appearance' && (
               <AppearanceSettings focus={modal.focus ?? 'theme'} onClose={() => setModal({ type: 'none' })} />
@@ -5905,8 +5927,7 @@ export default function Dashboard() {
                 </div>
               </>
             )}
-          </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* â"€â"€ Toasts â"€â"€ */}
@@ -6048,10 +6069,19 @@ const WHATS_NEW_ITEMS: Array<{ icon: string; title: string; text: string }> = [
 function WhatsNewCard({ onChooseTheme }: { onChooseTheme: () => void }) {
   const seen = useUiPref('whatsNewSeen');
   const pack = useUiPref('soundPack');
+  const cardRef = useRef<HTMLElement>(null);
   if (seen === WHATS_NEW_VERSION) return null;
-  const dismiss = () => { setUiPrefs({ whatsNewSeen: WHATS_NEW_VERSION }); };
+  const dismiss = () => {
+    // The focused button goes with the card: hand the focus to the page header
+    // below it, so the next Tab carries on from here and not from the sidebar.
+    const card = cardRef.current;
+    const next = card?.contains(document.activeElement) ? card.nextElementSibling : null;
+    if (next instanceof HTMLElement) next.focus({ preventScroll: true });
+    setUiPrefs({ whatsNewSeen: WHATS_NEW_VERSION });
+  };
   return (
     <section
+      ref={cardRef}
       className="fx-whats-new"
       aria-labelledby="fx-whats-new-title"
       onKeyDown={e => {
@@ -6133,7 +6163,7 @@ function ThemeSwatch({ c }: { c: ThemeSwatchColors }) {
 }
 
 const SOUND_PACK_CHOICES: Array<{ id: SoundPack; title: string; desc: string }> = [
-  { id: 'off', title: 'Off', desc: 'No sounds. The default.' },
+  { id: 'off', title: 'Off', desc: 'Only the short unlock chime, as before. The default.' },
   { id: 'minimal', title: 'Minimal', desc: 'Soft clicks and tones.' },
   { id: 'classic', title: 'Classic', desc: 'Richer tones, ka-ching when an IPO bid is filed.' },
 ];
@@ -6312,7 +6342,7 @@ function AppearanceSettings({ focus, onClose }: { focus: AppearanceFocus; onClos
           <output htmlFor="fx-volume" className="fx-volume-value">{volumePct}%</output>
         </div>
         {volumePct === 0 && (
-          <div className="fx-settings-note">Volume is at 0%: sounds and the spoken summary stay silent.</div>
+          <div className="fx-settings-note">Volume is at 0%: everything stays silent, the unlock chime and the spoken summary too.</div>
         )}
         <div className="fx-sound-tests" role="group" aria-label="Try each sound">
           {SOUND_NAMES.map(name => (
@@ -7322,7 +7352,7 @@ function SpreadsheetView({
         <div>
           <div className="page-title">All Balances</div>
           <div className="page-meta" style={{ marginTop: 4 }}>
-            {rows.length} members · ₹{formatTableAmount(grandSavings)} savings · ₹{formatTableAmount(grandDeposit)} FD
+            {rows.length} {rows.length === 1 ? 'member' : 'members'} · ₹{formatTableAmount(grandSavings)} savings · ₹{formatTableAmount(grandDeposit)} FD
           </div>
         </div>
         <div className="page-head-actions" style={{ gap: 8 }}>

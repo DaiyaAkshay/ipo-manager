@@ -46,6 +46,12 @@ const JOURNAL_TARGET: DhanLoginTarget = {
   label: 'Journal by Dhan',
 };
 
+/**
+ * After a "your turn" alert the page must stay put while the user types: a bulk
+ * refresh or a report download would otherwise navigate away and close it.
+ */
+const MANUAL_LOGIN_WAIT_MS = 90_000;
+
 async function waitForDhanDashboard(page: Page, timeout = 20_000, doneRe: RegExp = DHAN_DASHBOARD_URL_RE): Promise<boolean> {
   try {
     await page.waitForURL(doneRe, { timeout });
@@ -263,10 +269,14 @@ async function dhanLogin(
     notifyUserTurn({
       label: 'Dhan',
       title: 'Finish logging in',
-      message: 'The app could not open the mobile-number login. Log in yourself in the Dhan window (or scan the QR code with the Dhan app).',
+      message: 'The app could not open the mobile-number login. Log in yourself in the Dhan window (or scan the QR code with the Dhan app). The app continues automatically.',
       page,
     });
-    return;
+    alreadyIn = await waitForDhanDashboard(page, MANUAL_LOGIN_WAIT_MS, target.doneRe);
+    if (!alreadyIn) {
+      console.warn(`[Dhan] ${target.label} was not reached by hand (window closed, or nothing within ${MANUAL_LOGIN_WAIT_MS / 1000}s).`);
+      return;
+    }
   }
 
   if (resumeSession && !mobileFieldReady && !alreadyIn) {
@@ -447,9 +457,14 @@ async function dhanLogin(
       notifyUserTurn({
         label: 'Dhan',
         title: 'Enter your PIN',
-        message: 'The app could not type your PIN. Type it in the Dhan window to finish logging in.',
+        message: 'The app could not type your PIN. Type it in the Dhan window. The app continues automatically.',
         page,
       });
+      if (await waitForDhanDashboard(page, MANUAL_LOGIN_WAIT_MS, target.doneRe)) {
+        console.log(`[Dhan] ✓ PIN typed by hand — ${target.label} is logged in.`);
+      } else {
+        console.warn(`[Dhan] ${target.label} was not reached by hand (window closed, or nothing within ${MANUAL_LOGIN_WAIT_MS / 1000}s).`);
+      }
       return;
     }
 

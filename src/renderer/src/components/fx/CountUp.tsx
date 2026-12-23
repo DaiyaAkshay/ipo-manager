@@ -9,6 +9,8 @@ export interface CountUpProps {
   durationMs?: number;
   /** Flash green (up) / red (down) for 1 s on change (default true). */
   flash?: boolean;
+  /** 'down' for money owed: a rise flashes red ▲, a repayment green ▼. */
+  goodWhen?: 'up' | 'down';
   className?: string;
 }
 
@@ -20,7 +22,7 @@ const FLASH_MS = 1000;
  * shows the value as is. A change mid-roll starts from the number on screen.
  * Under reduced motion the number jumps, but the colour flash stays.
  */
-export function CountUp({ value, format, durationMs = 650, flash = true, className }: CountUpProps) {
+export function CountUp({ value, format, durationMs = 650, flash = true, goodWhen = 'up', className }: CountUpProps) {
   const reduced = useReducedMotion();
   const [shown, setShown] = useState(value);
   const [flashDir, setFlashDir] = useState<'up' | 'down' | null>(null);
@@ -82,6 +84,7 @@ export function CountUp({ value, format, durationMs = 650, flash = true, classNa
   const classes = ['fx-countup'];
   if (flashDir) {
     classes.push(flashDir === 'up' ? 'fx-flash-up' : 'fx-flash-down');
+    if (goodWhen === 'down') classes.push('fx-flash-invert');
     if (flashSeq % 2 === 1) classes.push('fx-flash-alt');
   }
   if (className) classes.push(className);

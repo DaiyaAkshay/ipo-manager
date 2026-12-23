@@ -731,33 +731,31 @@ export const angelAdapter: LoginAdapter = {
 
     // 4) MPIN
     if (step === 'mpin') {
+      const askForMpin = (why: string) => notifyUserTurn({
+        label: 'Angel One',
+        title: 'Enter your MPIN',
+        message: `${why} Type it in the Angel One window. The app continues automatically.`,
+        page,
+      });
+      let typedByUser = false;
       if (mpin.length < 4) {
-        console.warn('[Angel One] MPIN is missing or too short. Aborting auto-fill — complete login manually.');
-        notifyUserTurn({
-          label: 'Angel One',
-          title: 'Enter your MPIN',
-          message: 'No MPIN is saved for this account. Type it in the Angel One window to finish logging in.',
-          page,
-        });
-        return;
-      }
-      if (!await fillDigits(page, mpin)) {
-        console.warn('[Angel One] Could not fill MPIN.');
+        console.warn('[Angel One] MPIN is missing or too short — waiting for it to be typed in the browser.');
+        askForMpin('No MPIN is saved for this account.');
+        typedByUser = true;
+      } else if (!await fillDigits(page, mpin)) {
+        console.warn('[Angel One] Could not fill MPIN — waiting for it to be typed in the browser.');
         await dumpDiagnostics(page, 'mpin-fill-fail');
-        notifyUserTurn({
-          label: 'Angel One',
-          title: 'Enter your MPIN',
-          message: 'The app could not type your MPIN. Type it in the Angel One window to finish logging in.',
-          page,
-        });
-        return;
+        askForMpin('The app could not type your MPIN.');
+        typedByUser = true;
+      } else {
+        console.log(`[Angel One] MPIN filled (${mpin.length} digits).`);
+        await submitOtpForm(page, 'MPIN');
+        console.log('[Angel One] MPIN submission attempted, waiting for dashboard…');
       }
-      console.log(`[Angel One] MPIN filled (${mpin.length} digits).`);
 
-      await submitOtpForm(page, 'MPIN');
-      console.log('[Angel One] MPIN submission attempted, waiting for dashboard…');
-
-      step = await waitForStep(page, ['dashboard'], 30_000, 'expect-mpin');
+      // Longer when the user types it. The page must stay put meanwhile: a bulk
+      // refresh or a report download would otherwise navigate away and close it.
+      step = await waitForStep(page, ['dashboard'], typedByUser ? 90_000 : 30_000, 'expect-mpin');
       page = await findAngelPage(context, page);
       if (step !== 'dashboard') {
         await dumpDiagnostics(page, 'post-mpin-no-dashboard');

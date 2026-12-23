@@ -151,17 +151,28 @@ function asOf<T>(list: Timed<T>[], cutoff: number): Timed<T> | null {
   return list[found >= 0 ? found : 0];
 }
 
+/**
+ * Every account as the dashboard would have shown it at `cutoff`.
+ *
+ * Before an account was first observed it is taken to be as it was then, so
+ * adding an account is not a change. After that, a series with nothing at or
+ * before the cutoff yet (the first holdings report of an account whose balance
+ * was read for weeks) lends its earliest value but no time: the caller shows
+ * whichever of balance and report is newer, and a figure that was not there
+ * yet must not outrank the one that was.
+ */
 function statesAt(index: HistoryIndex, cutoff: number): AccountState[] {
   return index.accounts.map(h => {
-    const b = asOf(h.balances, cutoff);
-    const r = asOf(h.reports, cutoff);
+    const when = Math.max(cutoff, h.first);
+    const b = asOf(h.balances, when);
+    const r = asOf(h.reports, when);
     return {
       kind: h.ref.kind,
       accountId: h.ref.accountId,
       balance: b ? b.value : null,
-      balanceAt: b ? b.at : null,
+      balanceAt: b && b.t <= when ? b.at : null,
       reportValue: r ? r.value : null,
-      reportAt: r ? r.at : null,
+      reportAt: r && r.t <= when ? r.at : null,
     };
   });
 }
@@ -178,8 +189,10 @@ function safeTotals(totals: TotalsFn, states: AccountState[]): Totals {
 /**
  * Each listed account as of `cutoff`: its latest BANK/BROKER observation at or
  * before the cutoff (balance + balanceAt) and latest BROKER_REPORT (reportValue
- * + reportAt). Where none is that early, its earliest one is used. Accounts
- * that were never observed are left out. Order follows `accounts`.
+ * + reportAt). An account first observed later is given as it was at that first
+ * observation. Where only one of the two series has started, the other lends
+ * its earliest value with a null time. Accounts that were never observed are
+ * left out. Order follows `accounts`.
  */
 export function accountStatesAsOf(
   observations: readonly BalanceObservation[],

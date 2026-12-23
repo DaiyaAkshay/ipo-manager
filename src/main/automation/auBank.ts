@@ -654,7 +654,10 @@ async function findAuCaptchaInput(page: Page, username: string, passwordField?: 
  */
 async function waitForAuCaptchaSubmit(page: Page, captchaInput: Locator, timeoutMs: number): Promise<boolean> {
   await captchaInput.focus().catch(() => {});
-  await showPageHint(page, 'Type the CAPTCHA', 'Type the CAPTCHA shown on this page and click Login. The app continues automatically.', 'AU Bank');
+  await showPageHint(page, 'Type the CAPTCHA', 'Type the CAPTCHA shown on this page and click Login. The app continues automatically.', 'AU Bank', {
+    title: 'Type the CAPTCHA',
+    message: 'Type the CAPTCHA in the AU Bank window and click Login. The app continues automatically.',
+  });
   const startUrl = page.url();
   const otpProbe = page.locator('input.mx-rw-input-otp').first();
   const ok = await waitForManualStep(page, async () => {
@@ -2090,7 +2093,7 @@ export const auBankAdapter: LoginAdapter = {
       notifyUserTurn({
         label: 'AU Bank',
         title: 'Finish logging in',
-        message: 'Finish logging in in the AU Bank window. The app continues when your dashboard shows.',
+        message: 'Complete the login in the AU Bank window. The app continues when your dashboard shows.',
         page,
       });
     }

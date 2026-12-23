@@ -155,14 +155,22 @@ const shownHints = new WeakMap<Page, string>();
  * Best-effort: a navigation or CSP error is swallowed.
  *
  * New text for this page also raises a "your turn" alert (notifyUserTurn);
- * `label` names the bank in it — from the page's hostname when omitted.
+ * `label` names the bank in it — from the page's hostname when omitted. The
+ * alert is read away from the page, in a Windows notification or in the app:
+ * give it its own `alert` text when the banner says "here" or "this window".
  */
-export async function showPageHint(page: Page, title: string, message: string, label?: string): Promise<void> {
+export async function showPageHint(
+  page: Page,
+  title: string,
+  message: string,
+  label?: string,
+  alert: { title: string; message: string } = { title, message },
+): Promise<void> {
   if (page.isClosed()) return;
   const text = `${title}|${message}`;
   if (shownHints.get(page) !== text) {
     shownHints.set(page, text);
-    notifyUserTurn({ label: label || siteNameForPage(page), title, message, page });
+    notifyUserTurn({ label: label || siteNameForPage(page), title: alert.title, message: alert.message, page });
   }
   await page.evaluate(({ id, title, message }) => {
     const existing = document.getElementById(id);
@@ -238,6 +246,10 @@ export async function getOtpOrWaitForManualEntry(
   const pollMs = opts.pollMs ?? 1_000;
   const hintMessage = opts.hintMessage
     ?? 'Type the OTP in this window and submit it. The app continues automatically.';
+  const alert = {
+    title: 'Enter the OTP',
+    message: `Type the OTP in the ${opts.label} window and submit it. The app continues automatically.`,
+  };
 
   type AutoResult = { otp: string } | { error: unknown };
   let auto: AutoResult | null = null;
@@ -264,10 +276,10 @@ export async function getOtpOrWaitForManualEntry(
         } else {
           console.warn(`[${opts.label}] Automatic OTP fetch failed (${(err as any)?.message ?? err}) — waiting for the OTP to be typed in the browser.`);
         }
-        await showPageHint(page, 'Enter the OTP here', hintMessage, opts.label);
+        await showPageHint(page, 'Enter the OTP here', hintMessage, opts.label, alert);
       } else if (reportedFailure) {
         // A navigation drops the banner; put it back (no-op if still there).
-        await showPageHint(page, 'Enter the OTP here', hintMessage, opts.label);
+        await showPageHint(page, 'Enter the OTP here', hintMessage, opts.label, alert);
       }
 
       if (await opts.isOtpStepDone().catch(() => false)) {

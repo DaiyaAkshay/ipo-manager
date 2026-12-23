@@ -3,6 +3,7 @@ import { dialog, app, BrowserWindow, shell } from 'electron';
 import { copyFileSync, existsSync, statSync, rmSync, readdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { dbExists, openDb, getDb, rekeyDb, closeDb, getDataDir } from './db/connection';
+import { BROKER_ROWS_SQL } from './db/portfolioSql';
 import { vaultInitialized, deriveMasterKey, passwordStrengthIssues } from './crypto/master';
 import { encryptField, decryptField, lastN, clearKeyCache as clearFieldKeyCache } from './crypto/field';
 import { beginAutomation, endAutomation, activeAutomations } from './activity';
@@ -605,57 +606,7 @@ export function registerIpcHandlers(ipc: IpcMain): void {
     const banksStmt = db.prepare(`SELECT id, bank_code, account_last4, balance, balance_fetched_at,
       CASE WHEN password_enc IS NOT NULL AND password_enc != '' THEN 1 ELSE 0 END AS has_password
       FROM bank_accounts WHERE member_id = ?`);
-    const brokersStmt = db.prepare(`SELECT ba.id, ba.broker_code, ba.balance, ba.balance_fetched_at,
-      CASE
-        WHEN EXISTS (
-          SELECT 1
-          FROM broker_portfolio_report_summaries s
-          WHERE s.report_id = (
-            SELECT r.id
-            FROM broker_portfolio_reports r
-            WHERE r.broker_account_id = ba.id AND r.member_id = ba.member_id
-            ORDER BY r.downloaded_at DESC, r.id DESC
-            LIMIT 1
-          )
-          AND s.asset_scope = 'COMBINED'
-          AND s.present_value IS NOT NULL
-        ) THEN (
-          SELECT s.present_value
-          FROM broker_portfolio_report_summaries s
-          WHERE s.report_id = (
-            SELECT r.id
-            FROM broker_portfolio_reports r
-            WHERE r.broker_account_id = ba.id AND r.member_id = ba.member_id
-            ORDER BY r.downloaded_at DESC, r.id DESC
-            LIMIT 1
-          )
-          AND s.asset_scope = 'COMBINED'
-          AND s.present_value IS NOT NULL
-          ORDER BY s.id
-          LIMIT 1
-        )
-        ELSE (
-          SELECT SUM(s.present_value)
-          FROM broker_portfolio_report_summaries s
-          WHERE s.report_id = (
-            SELECT r.id
-            FROM broker_portfolio_reports r
-            WHERE r.broker_account_id = ba.id AND r.member_id = ba.member_id
-            ORDER BY r.downloaded_at DESC, r.id DESC
-            LIMIT 1
-          )
-          AND s.present_value IS NOT NULL
-        )
-      END AS portfolio_value,
-      (
-        SELECT r.downloaded_at
-        FROM broker_portfolio_reports r
-        WHERE r.broker_account_id = ba.id AND r.member_id = ba.member_id
-        ORDER BY r.downloaded_at DESC, r.id DESC
-        LIMIT 1
-      ) AS portfolio_fetched_at,
-      CASE WHEN password_enc IS NOT NULL AND password_enc != '' THEN 1 ELSE 0 END AS has_password
-      FROM broker_accounts ba WHERE ba.member_id = ?`);
+    const brokersStmt = db.prepare(BROKER_ROWS_SQL);
     return members.map(m => ({
       ...m,
       pan: null,      // populated on-demand via member:fullDetail
@@ -1576,6 +1527,7 @@ async function downloadBrokerPortfolioReportInner(memberId: number, brokerId: nu
     // Angel's holdings file is password-protected (PAN usually); unlock the
     // app's copy with vault details before reading it.
     let unlockNote = '';
+    let stillLocked = false;
     try {
       const memberRow = db.prepare('SELECT pan_enc, dob, mobile FROM members WHERE id = ?').get(memberId) as any;
       const unlock = await unlockReportIfEncrypted(targetPath, passwordCandidates({
@@ -1591,6 +1543,7 @@ async function downloadBrokerPortfolioReportInner(memberId: number, brokerId: nu
       } else if (unlock.encrypted) {
         console.warn(`[Reports] ${code} report is password-protected and none of ${unlock.tried} saved details opened it (PAN, client ID, date of birth, mobile). Figures not read.`);
         unlockNote = ' | password-protected, not unlocked';
+        stillLocked = true;
       }
     } catch (e: any) {
       console.warn(`[Reports] Could not check ${code} report for a password:`, e?.message || e);
@@ -1635,6 +1588,9 @@ async function downloadBrokerPortfolioReportInner(memberId: number, brokerId: nu
       folderOpenError: folderOpenError || null,
       parsedSummaryCount,
       parsedHoldingCount,
+      // The file is saved either way; false = the row's portfolio figure did not change.
+      figuresRead: !!parsed?.summaries.some(s => s.presentValue !== null),
+      passwordProtected: stillLocked,
     };
   } catch (e: any) {
     auditInsert.run(memberId, 'DOWNLOAD_BROKER_PORTFOLIO', code, 'FAILED', e.message);

@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Page } from 'playwright';
 import {
@@ -45,6 +47,18 @@ describe('showPageHint → "your turn" alert', () => {
     expect(events).toHaveLength(1);
     expect(events[0]).toEqual({ label: 'AU Bank', title: 'Type the CAPTCHA', message: 'Type the CAPTCHA and click Login.', page });
     expect(page.hints).toBe(1);
+  });
+
+  it('uses the separate alert text when given one, and leaves the banner as it was', async () => {
+    const events = recordTurns();
+    const page = fakePage();
+    const show = () => showPageHint(page, 'Enter the OTP here', 'Type the OTP in this window.', 'SBI', {
+      title: 'Enter the OTP', message: 'Type the OTP in the SBI window.',
+    });
+    await show();
+    await show();
+    expect(events).toEqual([{ label: 'SBI', title: 'Enter the OTP', message: 'Type the OTP in the SBI window.', page }]);
+    expect(page.hints).toBe(2);
   });
 
   it('does not alert again for the same text on the same page (banner re-shown on every poll)', async () => {
@@ -146,6 +160,19 @@ describe('setUserTurnListener / notifyUserTurn', () => {
   });
 });
 
+describe('alert wording in the adapters', () => {
+  // The alert shows in a Windows notification and in the app window, so "here"
+  // or "this window" would point at the wrong place.
+  it('never says "here", "this window" or "this page"', () => {
+    const dir = join(__dirname, '../../src/main/automation');
+    const alerts = readdirSync(dir).filter(f => f.endsWith('.ts')).flatMap(file =>
+      [...readFileSync(join(dir, file), 'utf8').matchAll(/notifyUserTurn\(\{([\s\S]*?)\}\);/g)]
+        .map(m => ({ file, text: [...m[1].matchAll(/(?:title|message):\s*(['"`])([\s\S]*?)\1/g)].map(t => t[2]).join(' — ') })));
+    expect(alerts.filter(a => a.text).length).toBeGreaterThan(12); // the scan still finds them
+    expect(alerts.filter(a => /\b(?:here|this (?:window|page))\b/i.test(a.text))).toEqual([]);
+  });
+});
+
 describe('getOtpOrWaitForManualEntry alerts', () => {
   it('alerts once, with the adapter label, while waiting for a typed OTP', async () => {
     const events = recordTurns();
@@ -159,7 +186,13 @@ describe('getOtpOrWaitForManualEntry alerts', () => {
     expect(otp).toBeNull();
     expect(page.hints).toBeGreaterThan(1); // banner re-shown on several polls
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ label: 'Test Bank', title: 'Enter the OTP here', page });
+    // Read in a Windows notification or in the app, so it names the window.
+    expect(events[0]).toEqual({
+      label: 'Test Bank',
+      title: 'Enter the OTP',
+      message: 'Type the OTP in the Test Bank window and submit it. The app continues automatically.',
+      page,
+    });
   });
 
   it('does not alert when the OTP arrives automatically (Gmail / TOTP)', async () => {

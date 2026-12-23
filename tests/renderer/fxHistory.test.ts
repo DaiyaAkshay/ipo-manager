@@ -72,10 +72,20 @@ describe('accountStatesAsOf', () => {
     const [, bank2, brokerState] = accountStatesAsOf(OBS, ACCOUNTS, endOfLocalDay(local(12)));
     expect(bank2.balance).toBe('Savings: ₹500.00');
     expect(bank2.balanceAt).toBe(iso(local(13, 10)));
-    // broker: balance as of Dec 11, report only from Dec 14 → earliest report
+    // broker: balance as of Dec 11, report only from Dec 14 → the report lends
+    // its value but no time, so it cannot pass for the newer of the two
     expect(brokerState.balanceAt).toBe(iso(local(11, 10)));
     expect(brokerState.reportValue).toBe(2500);
-    expect(brokerState.reportAt).toBe(iso(local(14, 12)));
+    expect(brokerState.reportAt).toBeNull();
+  });
+
+  it('gives an account first seen later as it was at that first observation', () => {
+    // Dec 5 is before the broker's first balance (Dec 11): that balance is
+    // "real" there, the Dec 14 report is still only a stand-in.
+    const [, , brokerState] = accountStatesAsOf(OBS, ACCOUNTS, endOfLocalDay(local(5)));
+    expect(brokerState.balance).toContain('Portfolio: ₹2000.00');
+    expect(brokerState.balanceAt).toBe(iso(local(11, 10)));
+    expect(brokerState.reportAt).toBeNull();
   });
 
   it('carries report values separately from balances', () => {
@@ -122,6 +132,56 @@ describe('accountStatesAsOf', () => {
       { kind: 'SOMETHING', accountId: 1, at: iso(local(1)) },
     ] as unknown as BalanceObservation[];
     expect(accountStatesAsOf(obs, ACCOUNTS, local(20))).toEqual([]);
+  });
+});
+
+/** The dashboard's rule (latestBrokerPortfolio): the newer of balance and report, the other when it has none. */
+const newerWins: TotalsFn = (states: AccountState[]) => {
+  let holdings = 0;
+  for (const s of states) {
+    const portfolio = s.balance?.includes('Portfolio:') ? amountAfter(s.balance, 'Portfolio') : null;
+    const bt = Date.parse(s.balanceAt ?? '');
+    const rt = Date.parse(s.reportAt ?? '');
+    const reportNewer = Number.isFinite(rt) && (!Number.isFinite(bt) || rt >= bt);
+    holdings += (reportNewer ? s.reportValue ?? portfolio : portfolio ?? s.reportValue) ?? 0;
+  }
+  return { savings: 0, holdings, overall: holdings };
+};
+
+describe('a broker whose balance and report history start on different days', () => {
+  const ZERODHA = [{ kind: 'BROKER' as const, accountId: 7 }];
+  const holdingsByDay = (obs: BalanceObservation[], now: Date) =>
+    buildDailySeries(obs, ZERODHA, newerWins, { days: 6, now }).map(p => p.holdings);
+
+  it('shows the balance figure on the days before the first holdings report', () => {
+    // Balances from Dec 11 on; the first report ever is downloaded on Dec 16.
+    const obs = [
+      ...[11, 12, 13, 14, 15].map(day => broker(7, local(day, 10), 100, 4_598_490)),
+      report(7, local(16, 11), 5_000_000),
+    ];
+    expect(holdingsByDay(obs, local(16, 12))).toEqual([4_598_490, 4_598_490, 4_598_490, 4_598_490, 4_598_490, 5_000_000]);
+    expect(totalsAsOf(obs, ZERODHA, newerWins, endOfLocalDay(local(15)))?.holdings).toBe(4_598_490);
+  });
+
+  it('shows the report on the days before the first balance', () => {
+    const obs = [report(7, local(11, 10), 4_000_000), report(7, local(13, 10), 4_100_000), broker(7, local(16, 10), 100, 4_200_000)];
+    expect(holdingsByDay(obs, local(16, 12))).toEqual([4_000_000, 4_000_000, 4_100_000, 4_100_000, 4_100_000, 4_200_000]);
+  });
+
+  it('does not count a first portfolio figure as money that arrived that day', () => {
+    // The balance never had a Portfolio part, so the report is the first figure seen.
+    const fundsOnly: BalanceObservation = { kind: 'BROKER', accountId: 7, memberId: 1, code: 'ZERODHA', balance: 'Funds: ₹100.00', at: iso(local(11, 10)) };
+    expect(holdingsByDay([fundsOnly, report(7, local(16, 11), 900_000)], local(16, 12))).toEqual(Array(6).fill(900_000));
+  });
+
+  it('has no step before the account was first seen, next to an older account', () => {
+    const accounts = [{ kind: 'BANK' as const, accountId: 1 }, ...ZERODHA];
+    const obs = [
+      bank(1, local(11, 9), 10), // history starts Dec 11
+      broker(7, local(14, 10), 100, 2_000_000), report(7, local(16, 11), 3_000_000),
+    ];
+    const series = buildDailySeries(obs, accounts, newerWins, { days: 6, now: local(16, 12) });
+    expect(series.map(p => p.holdings)).toEqual([2_000_000, 2_000_000, 2_000_000, 2_000_000, 2_000_000, 3_000_000]);
   });
 });
 

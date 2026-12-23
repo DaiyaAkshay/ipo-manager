@@ -48,6 +48,9 @@ src/renderer/    — React UI, no Node access
 | `backup/appSettings.ts` | Carries the Gmail setup between PCs as field-key-encrypted `settings/gmail-<ms>.enc` next to the snapshots (newest wins; decision logic pure + tested) |
 | `backup/replicator.ts` + `objectStore.ts` | Cloudflare R2 target: keeps `data/r2-cache` (the engine's root in R2 mode) in step with the bucket; optional extra-copy folder. See `docs/R2_BACKUP.md` |
 | `importer/excel.ts` | SheetJS importer for `Demat_Sheet.xlsx` |
+| `history/observations.ts` | Balance history for the trend lines and "since yesterday", rebuilt from `audit_log` + broker reports (no table of its own: see DECISIONS 2026-12-23). `buildObservations` is pure |
+| `db/portfolioSql.ts` | The one SQL definition of a broker's portfolio figure (newest report that has figures), shared by the dashboard rows and the history |
+| `userTurnAlerts.ts` + `automation/manualStep.ts` | "Your turn" alerts: adapters call `notifyUserTurn` when a bank page needs the user, then must keep waiting on the page. `uiPrefs.ts` holds the on/off switch |
 | `market/intel.ts` + `market/service.ts` | Market Watch (mainboard only): NSE IPO/subscription, GMP (ipowatch, optional), bonus/rights ex-dates, board-meeting proposals, shareholder-quota watchlist (`data/market.json`). Keep `intel.ts` pure — tested in `tests/market` |
 
 ### Preload (`src/preload/index.ts`)
@@ -55,6 +58,8 @@ src/renderer/    — React UI, no Node access
 Exposes `window.api` via `contextBridge`. The type `Api` exported from this file is the contract the renderer relies on. Any new IPC channel needs a handler in `ipc.ts` **and** an entry here.
 
 ### Renderer (`src/renderer/src/`)
+
+Look and sound live in `fx/` (pure logic, tested in `tests/renderer`) and `components/fx/`. Every animation must also be listed in both reduced-motion blocks of `fx/fx.css`; colours come from tokens in `styles.css`, overridden per theme in `themes.css`. Dialogs go inside `components/ModalShell.tsx`.
 
 Plain React 18, no state library. `App.tsx` is a three-state machine: `loading → unlock → unlocked`. Only two pages: `Unlock.tsx` and `Dashboard.tsx`.
 

@@ -28,10 +28,12 @@
   font-variant-numeric: tabular-nums;
 }
 
-.fx-flash-up { animation: fx-flash-up 1s ease-out; }
-.fx-flash-up.fx-flash-alt { animation-name: fx-flash-up-alt; }
-.fx-flash-down { animation: fx-flash-down 1s ease-out; }
-.fx-flash-down.fx-flash-alt { animation-name: fx-flash-down-alt; }
+/* --fx-flash is the flash colour. .fx-flash-invert (<CountUp goodWhen="down">)
+   is for money owed: the arrows stay, the colours swap. */
+.fx-flash-up, .fx-flash-down { animation: fx-flash 1s ease-out; }
+.fx-flash-up.fx-flash-alt, .fx-flash-down.fx-flash-alt { animation-name: fx-flash-alt; }
+.fx-flash-up, .fx-flash-down.fx-flash-invert { --fx-flash: var(--success); }
+.fx-flash-down, .fx-flash-up.fx-flash-invert { --fx-flash: var(--danger); }
 
 /* A small ▲ / ▼ rides along with the flash, so colour is not the only signal.
    It sits in the corner, out of the layout. */
@@ -43,43 +45,28 @@
   font-size: 0.42em;
   line-height: 1;
   pointer-events: none;
+  color: var(--fx-flash);
   animation: fx-flash-arrow 1s ease-out both;
 }
-.fx-flash-up::after { content: '▲' / ''; color: var(--success); }
-.fx-flash-down::after { content: '▼' / ''; color: var(--danger); }
+.fx-flash-up::after { content: '▲' / ''; }
+.fx-flash-down::after { content: '▼' / ''; }
 .fx-flash-alt::after { animation-name: fx-flash-arrow-alt; }
 
 /* Only the 0% frame: each property eases back to the element's own value. */
-@keyframes fx-flash-up {
+@keyframes fx-flash {
   0% {
-    color: var(--success);
-    background-color: color-mix(in srgb, var(--success) 20%, transparent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent);
-    text-shadow: 0 0 12px color-mix(in srgb, var(--success) 50%, transparent);
+    color: var(--fx-flash);
+    background-color: color-mix(in srgb, var(--fx-flash) 20%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-flash) 20%, transparent);
+    text-shadow: 0 0 12px color-mix(in srgb, var(--fx-flash) 50%, transparent);
   }
 }
-@keyframes fx-flash-up-alt {
+@keyframes fx-flash-alt {
   0% {
-    color: var(--success);
-    background-color: color-mix(in srgb, var(--success) 20%, transparent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent);
-    text-shadow: 0 0 12px color-mix(in srgb, var(--success) 50%, transparent);
-  }
-}
-@keyframes fx-flash-down {
-  0% {
-    color: var(--danger);
-    background-color: color-mix(in srgb, var(--danger) 18%, transparent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent);
-    text-shadow: 0 0 12px color-mix(in srgb, var(--danger) 45%, transparent);
-  }
-}
-@keyframes fx-flash-down-alt {
-  0% {
-    color: var(--danger);
-    background-color: color-mix(in srgb, var(--danger) 18%, transparent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent);
-    text-shadow: 0 0 12px color-mix(in srgb, var(--danger) 45%, transparent);
+    color: var(--fx-flash);
+    background-color: color-mix(in srgb, var(--fx-flash) 20%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-flash) 20%, transparent);
+    text-shadow: 0 0 12px color-mix(in srgb, var(--fx-flash) 50%, transparent);
   }
 }
 @keyframes fx-flash-arrow {
@@ -295,7 +282,7 @@
   flex: none;
   border-radius: 50%;
   background: var(--success);
-  animation: fx-live-dot 2.4s ease-in-out infinite;
+  animation: fx-live-dot 2.4s ease-in-out 3; /* then still: it is on screen all day */
 }
 .fx-greeting-ipos.is-quiet .fx-greeting-dot { background: var(--text-3); animation: none; }
 @keyframes fx-live-dot {
@@ -577,14 +564,17 @@ tr.fx-family-edge > :first-child { box-shadow: inset 3px 0 0 0 var(--family-acce
 
 /* ── Dashboard wiring (pages/Dashboard.tsx) ───────────────────────────────── */
 
-/* "Fetching…" in place of the bank / broker code while its row is busy. Small
-   and in normal case, so it fits beside the logo in the 96 px bank-name column. */
+/* "Fetching" in place of the bank / broker code while its row is busy. Normal
+   case, so it fits beside the logo in the 96 px bank-name column. */
 .fx-fetch-label {
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0;
   text-transform: none;
 }
+/* Every account button is disabled (dimmed) during a fetch; not this one, whose
+   label is the row's status. */
+.account-name-button:disabled:has(.fx-fetch-label) { opacity: 1; cursor: progress; }
 
 /* The ✓ after an account's name button once its fetch lands. */
 .fx-row-tick {
@@ -609,6 +599,14 @@ tr.fx-family-edge > :first-child { box-shadow: inset 3px 0 0 0 var(--family-acce
 }
 
 /* ── Utilities ────────────────────────────────────────────────────────────── */
+
+/* The ⟳ while an update check runs (keyframes in styles.css). */
+.fx-spin { animation: splash-spin 0.9s linear infinite; }
+
+/* These only ever get focus from code (the page header when the "What's new"
+   card above it goes, a dialog when it opens): no ring round the whole block. */
+.page-head[tabindex='-1']:focus,
+.modal[tabindex='-1']:focus { outline: none; }
 
 .fx-sr-only {
   position: absolute;
@@ -637,21 +635,17 @@ tr.fx-family-edge > :first-child { box-shadow: inset 3px 0 0 0 var(--family-acce
   .fx-gold-shimmer, .fx-gold-shimmer::after, .fx-badge-fresh, .fx-badge-fresh::after,
   .fx-greeting, .fx-greeting-ipos, .fx-greeting-dot, .fx-ring-arc,
   .fx-spark-area, .fx-spark-line, .fx-spark-dot, .fx-change-chip,
-  .fx-whats-new, .fx-whats-new-item, .fx-speaker-toggle, .fx-toast-done {
+  .fx-whats-new, .fx-whats-new-item, .fx-speaker-toggle, .fx-toast-done, .fx-spin,
+  .toast, .splash, .splash-ring, .splash-logo-text, .splash-name, .splash-bar-track {
     animation: none !important;
     transition: none !important;
   }
   /* Keep the meaning without the movement. (.fx-countup.fx-flash-* outranks
      the colour: inherit of .fx-countup.fx-countup above.) */
-  .fx-flash-up, .fx-countup.fx-flash-up {
-    color: var(--success);
-    background-color: color-mix(in srgb, var(--success) 14%, transparent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 14%, transparent);
-  }
-  .fx-flash-down, .fx-countup.fx-flash-down {
-    color: var(--danger);
-    background-color: color-mix(in srgb, var(--danger) 14%, transparent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 14%, transparent);
+  .fx-flash-up, .fx-flash-down, .fx-countup.fx-flash-up, .fx-countup.fx-flash-down {
+    color: var(--fx-flash);
+    background-color: color-mix(in srgb, var(--fx-flash) 14%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-flash) 14%, transparent);
   }
   .fx-row-fetching {
     background-image: none;
@@ -677,19 +671,18 @@ tr.fx-family-edge > :first-child { box-shadow: inset 3px 0 0 0 var(--family-acce
 :root[data-motion='reduced'] .fx-spark-area, :root[data-motion='reduced'] .fx-spark-line,
 :root[data-motion='reduced'] .fx-spark-dot, :root[data-motion='reduced'] .fx-change-chip,
 :root[data-motion='reduced'] .fx-whats-new, :root[data-motion='reduced'] .fx-whats-new-item,
-:root[data-motion='reduced'] .fx-speaker-toggle, :root[data-motion='reduced'] .fx-toast-done {
+:root[data-motion='reduced'] .fx-speaker-toggle, :root[data-motion='reduced'] .fx-toast-done,
+:root[data-motion='reduced'] .fx-spin, :root[data-motion='reduced'] .toast,
+:root[data-motion='reduced'] .splash, :root[data-motion='reduced'] .splash-ring,
+:root[data-motion='reduced'] .splash-logo-text, :root[data-motion='reduced'] .splash-name,
+:root[data-motion='reduced'] .splash-bar-track {
   animation: none !important;
   transition: none !important;
 }
-:root[data-motion='reduced'] .fx-flash-up {
-  color: var(--success);
-  background-color: color-mix(in srgb, var(--success) 14%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 14%, transparent);
-}
-:root[data-motion='reduced'] .fx-flash-down {
-  color: var(--danger);
-  background-color: color-mix(in srgb, var(--danger) 14%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 14%, transparent);
+:root[data-motion='reduced'] .fx-flash-up, :root[data-motion='reduced'] .fx-flash-down {
+  color: var(--fx-flash);
+  background-color: color-mix(in srgb, var(--fx-flash) 14%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fx-flash) 14%, transparent);
 }
 :root[data-motion='reduced'] .fx-row-fetching {
   background-image: none;

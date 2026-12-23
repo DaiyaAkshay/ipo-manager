@@ -9,6 +9,7 @@ import {
   type HistoryAuditRow,
   type HistoryReportRow,
 } from '../../src/main/history/observations';
+import { BROKER_ROWS_SQL } from '../../src/main/db/portfolioSql';
 import { SCHEMA_SQL } from '../../src/main/db/schema';
 
 // Synthetic data only. "Now" is fixed: a 30-day window opens 2026-11-17 12:00 UTC.
@@ -257,33 +258,6 @@ try {
 
 const describeIfDb = Database ? describe : describe.skip;
 
-/** The portfolio_value expression of the members:byFamily handler (ipc.ts) for one broker account. */
-const DASHBOARD_PORTFOLIO_SQL = `
-  SELECT CASE
-    WHEN EXISTS (
-      SELECT 1 FROM broker_portfolio_report_summaries s
-      WHERE s.report_id = (SELECT r.id FROM broker_portfolio_reports r
-        WHERE r.broker_account_id = ba.id AND r.member_id = ba.member_id
-        ORDER BY r.downloaded_at DESC, r.id DESC LIMIT 1)
-      AND s.asset_scope = 'COMBINED' AND s.present_value IS NOT NULL
-    ) THEN (
-      SELECT s.present_value FROM broker_portfolio_report_summaries s
-      WHERE s.report_id = (SELECT r.id FROM broker_portfolio_reports r
-        WHERE r.broker_account_id = ba.id AND r.member_id = ba.member_id
-        ORDER BY r.downloaded_at DESC, r.id DESC LIMIT 1)
-      AND s.asset_scope = 'COMBINED' AND s.present_value IS NOT NULL
-      ORDER BY s.id LIMIT 1
-    )
-    ELSE (
-      SELECT SUM(s.present_value) FROM broker_portfolio_report_summaries s
-      WHERE s.report_id = (SELECT r.id FROM broker_portfolio_reports r
-        WHERE r.broker_account_id = ba.id AND r.member_id = ba.member_id
-        ORDER BY r.downloaded_at DESC, r.id DESC LIMIT 1)
-      AND s.present_value IS NOT NULL
-    )
-  END AS portfolio_value
-  FROM broker_accounts ba WHERE ba.id = ?`;
-
 describeIfDb('readBalanceObservations (SQLite)', () => {
   function seed() {
     const db = new Database(':memory:');
@@ -336,10 +310,62 @@ describeIfDb('readBalanceObservations (SQLite)', () => {
         ['BROKER_REPORT', 20, '2026-12-09T06:00:00.000Z', db.prepare('SELECT SUM(v) AS s FROM (SELECT 0.1 AS v UNION ALL SELECT 0.2)').get().s],
       ]);
       // The latest report's value is exactly (bit for bit) what the dashboard shows.
-      const dashboard = db.prepare(DASHBOARD_PORTFOLIO_SQL).get(20).portfolio_value;
+      const [zerodha] = db.prepare(BROKER_ROWS_SQL).all(1);
       const latest = obs.filter(o => o.kind === 'BROKER_REPORT' && o.accountId === 20).pop();
-      expect(dashboard).toBeCloseTo(0.3, 10);
-      expect(latest && latest.kind === 'BROKER_REPORT' ? latest.portfolioValue : null).toBe(dashboard);
+      expect(zerodha).toMatchObject({ id: 20, broker_code: 'ZERODHA', portfolio_fetched_at: '2026-12-09 06:00:00', has_password: 0 });
+      expect(zerodha.portfolio_value).toBeCloseTo(0.3, 10);
+      expect(latest && latest.kind === 'BROKER_REPORT' ? latest.portfolioValue : null).toBe(zerodha.portfolio_value);
+      // Dhan's only report had no figures: none on the dashboard either, and no time.
+      expect(db.prepare(BROKER_ROWS_SQL).all(2)).toMatchObject([{ id: 21, portfolio_value: null, portfolio_fetched_at: null }]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('keeps the last readable report, on the dashboard and in the history, when a newer one has no figures', () => {
+    const db = seed();
+    try {
+      const add = db.prepare(`INSERT INTO broker_portfolio_reports
+        (id, broker_account_id, member_id, broker_code, report_kind, stored_file_path, downloaded_at)
+        VALUES (?, 20, 1, 'ZERODHA', 'HOLDINGS', 'synthetic.xlsx', ?)`);
+      add.run(5, '2026-12-11 06:00:00'); // password-protected: no summaries at all
+      add.run(6, '2026-12-12 06:00:00'); // layout changed: a summary without a value
+      db.prepare("INSERT INTO broker_portfolio_report_summaries (report_id, sheet_name, asset_scope, present_value) VALUES (6, 'Sheet', 'COMBINED', NULL)").run();
+      const [row] = db.prepare(BROKER_ROWS_SQL).all(1);
+      const last = readBalanceObservations(db, OPTS).filter(o => o.kind === 'BROKER_REPORT' && o.accountId === 20).pop();
+      expect(row.portfolio_value).toBeCloseTo(0.3, 10);
+      expect(row.portfolio_fetched_at).toBe('2026-12-09 06:00:00'); // not the unread report's time
+      expect(last).toMatchObject({ portfolioValue: row.portfolio_value, at: '2026-12-09T06:00:00.000Z' });
+    } finally {
+      db.close();
+    }
+  });
+
+  it('loads only what the window needs, with the same result as reading the whole log', () => {
+    const db = seed();
+    try {
+      // A year of reads in shuffled id order (rows merged from the other PC get
+      // later ids), in both time formats, with junk mixed in.
+      let state = 20261223;
+      const rand = (n: number) => { state = (state * 1103515245 + 12345) % 2147483648; return state % n; };
+      const audit = db.prepare('INSERT INTO audit_log (ts, member_id, action, target, status, details) VALUES (?, ?, ?, ?, ?, ?)');
+      const kinds = [[1, 'LOGIN_BANK', 'SBI'], [2, 'BALANCE_REFRESH_BANK', 'AU'], [1, 'LOGIN_BROKER', 'ZERODHA'], [2, 'BALANCE_REFRESH_BROKER', 'DHAN'], [3, 'LOGIN_BANK', 'SBI']] as const;
+      for (let i = 0; i < 1500; i++) {
+        const [member, action, target] = kinds[rand(kinds.length)];
+        const isoTs = new Date(NOW.getTime() - rand(365 * 86_400) * 1000 - i).toISOString();
+        const ts = rand(4) === 0 ? isoTs : isoTs.slice(0, 19).replace('T', ' ');
+        const details = ['balance:', 'login-only', `balance:Savings: ₹${i}.00`, `balance:Savings: ₹${i}.50`, `balance:Funds: ₹${i}.00`][rand(5)];
+        audit.run(ts, member, action, target, rand(10) === 0 ? 'FAILED' : 'SUCCESS', details);
+      }
+      const everything = db.prepare('SELECT id, ts, member_id, action, target, status, details FROM audit_log').all();
+      const banks = db.prepare('SELECT id, member_id, bank_code AS code FROM bank_accounts').all();
+      const brokers = db.prepare('SELECT id, member_id, broker_code AS code FROM broker_accounts').all();
+      for (const sinceDays of [1, 7, 31, 90, 400]) {
+        const balancesOnly = (obs: BalanceObservation[]) => obs.filter(o => o.kind !== 'BROKER_REPORT');
+        const read = balancesOnly(readBalanceObservations(db, { sinceDays, now: NOW }));
+        expect(read.length).toBeGreaterThanOrEqual(4); // at least one per account
+        expect(read).toEqual(buildObservations(everything, banks, brokers, [], { sinceDays, now: NOW }));
+      }
     } finally {
       db.close();
     }

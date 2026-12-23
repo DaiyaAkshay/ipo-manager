@@ -222,3 +222,43 @@ itself.
   and never blocks.
 - The narrow (<1100 px) layout had a pre-existing sizing loop
   (`max-content` grid around 100%-wide tables); it is fixed as part of item 1.
+
+## 2026-12-23 — Livelier dashboard (0.3.27)
+
+The owner chose all 14 suggested audio-visual features.
+
+- **Balance history comes from `audit_log`, not a new table.** The sync merge
+  (`backup/balanceMerge.ts`) needs every table except `audit_log` to match
+  between PCs, and merges `audit_log` rows by content. Each successful login
+  already writes its balance there. So trends and "since yesterday" need no
+  schema change, work on past data, and agree on every synced PC. A PC on an
+  older version is not affected.
+- **An account with no reading yet at some past date borrows its first later
+  reading for that date.** Otherwise adding an account would look like a gain.
+  A borrowed reading carries no time, so it can never outrank a real one.
+- **A broker's portfolio figure is the newest report that has figures.** The
+  dashboard and the history share one SQL definition (`db/portfolioSql.ts`).
+  A saved file the app cannot read is skipped, figure and time alike.
+- **Sounds are off by default**, and are synthesised (no audio files, no
+  service). The unlock chime from 0.2.0 stays on. At 0% volume it is silent too.
+- **Look and sound settings are per PC** (localStorage; desktop alerts in
+  `data/ui-prefs.json`, because the main process needs that one while the vault
+  is locked). They are not synced and hold nothing secret.
+- **"Your turn" notifications name the bank and the step, never the member**,
+  because Windows can show them on the lock screen.
+- **All motion stops** when Windows "Animation effects" is off or Motion is set
+  to Reduced. A new animation must be added to both reduced-motion lists in
+  `fx/fx.css`.
+- **Alert text is read away from the bank page** (Windows notification, app
+  window), so it names the window and never says "here" or "this window". The
+  banner on the page keeps its own text (`showPageHint`, last argument).
+- Checked before release: the built app, run end to end against a fake ICICI
+  page (alert, OTP, balance, totals, themes, lock screen), and the Dhan/Angel
+  waiting in Chrome against fake copies of those pages. Not checked: how the
+  sounds, the Windows notification and the taskbar flash come across on the
+  owner's PC, and the live bank and broker pages.
+- To run the app safely for a test, a separate data folder is not enough: the
+  field key and the Gmail token sit in Windows Credential Manager under one
+  fixed name, shared by every profile. Load a stand-in for `keytar` first
+  (`electron -r stub.cjs .`) and point `userData` and `IPO_DATA_DIR` at a
+  temporary folder.

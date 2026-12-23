@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.3.27 — livelier dashboard
+
+New, all under **⚙ Settings & data → Appearance & sound…**:
+
+- **Themes:** Dark (as before), AMOLED (true black) and Ledger (light, paper-like).
+- **Sounds:** Off / Minimal / Classic, with a volume slider and a test button for each sound. **Off is the default**; the short unlock chime the app always had still plays. Different tones for banks and brokers, a soft one for a failed login, "your turn", "all done", and a ka-ching when an IPO bid is filed. A speaker button next to the Gmail pill switches sounds on and off.
+- **Spoken summary** (off by default): says "6 of 7 updated" when a bulk refresh finishes.
+- **"Your turn" alert** (on by default): when a bank needs an OTP, a CAPTCHA or a click, Windows shows a notification and the taskbar button flashes. Clicking the notification brings that bank window to the front, and the message goes away once the login is through.
+- **Motion:** follows the Windows "Animation effects" setting, or can be reduced for this app only.
+
+On the dashboard:
+
+- Balances count up and flash ▲ green / ▼ red. For a loan outstanding the colours are the other way round: owing more is red.
+- A row shimmers while it fetches, then shows a ✓. A ring round each bank and broker logo drains as the figure gets older and turns red after 3 days.
+- 30-day trend lines and "▲ ₹12,400 since yesterday" on the totals, built from the balances already in the vault.
+- "Fresh today ✓" per family and "All N members fresh today ✓". Confetti when a bulk refresh finishes with nothing failed.
+- A greeting (with your name, if you add it) and the number of mainboard IPOs open, closing today and opening tomorrow.
+- Each family has its own colour; change it in **Edit family**.
+- Dialogs: Tab stays inside, and closing one puts the keyboard back on the button that opened it.
+
+Fixed:
+
+- A broker report the app cannot read (for example still password-protected) no longer looks like an update. The file is saved, a message says the figure is unchanged, and the row keeps its previous figure **and that figure's time**. Before, the time jumped to "just now" beside an old or blank figure.
+- The "Excess" figure in an open family card is no longer red. Like the "Over" pill, being above the minimum is neutral; only a shortfall is red.
+- Dhan and Angel: when the app asks you to finish the login yourself (PIN, MPIN or QR code), it now waits up to 90 s for you. Before, it moved on at once and could navigate away while you were typing.
+
 ## 0.3.26
 
 - ICICI (and the other banks on the shared flow: HDFC, Axis, BoB, PNB): login no longer returns before you finish the OTP / security step. On 17 Dec ICICI showed an OTP-type screen, no OTP box was found within 2 s, and the app went on 9 s later to look for the balance before login was done. It now waits up to 5 min for the dashboard: account words, with no password or OTP box on screen.
