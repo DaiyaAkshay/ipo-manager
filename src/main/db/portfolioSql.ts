@@ -19,6 +19,10 @@ export function reportValueSql(reportId: string): string {
         WHERE s.report_id = ${reportId}))`;
 }
 
+/** Whether the stored report `r` has figures. */
+const HAS_FIGURES = `EXISTS (SELECT 1 FROM broker_portfolio_report_summaries f
+                    WHERE f.report_id = r.id AND f.present_value IS NOT NULL)`;
+
 /**
  * The newest stored report that HAS figures, for the broker_accounts row `ba`.
  * A file the app could not read (still password-protected, a changed layout)
@@ -28,8 +32,7 @@ export function reportValueSql(reportId: string): string {
 const LATEST_READABLE_REPORT = `
       FROM broker_portfolio_reports r
       WHERE r.broker_account_id = ba.id AND r.member_id = ba.member_id
-        AND EXISTS (SELECT 1 FROM broker_portfolio_report_summaries f
-                    WHERE f.report_id = r.id AND f.present_value IS NOT NULL)
+        AND ${HAS_FIGURES}
       ORDER BY r.downloaded_at DESC, r.id DESC
       LIMIT 1`;
 
@@ -40,3 +43,13 @@ export const BROKER_ROWS_SQL = `
     (SELECT r.downloaded_at ${LATEST_READABLE_REPORT}) AS portfolio_fetched_at,
     CASE WHEN password_enc IS NOT NULL AND password_enc != '' THEN 1 ELSE 0 END AS has_password
   FROM broker_accounts ba WHERE ba.member_id = ?`;
+
+/**
+ * The report "View" opens (parameters: broker account id, member id): the one
+ * behind the figure on the row, or the newest file while none has figures.
+ */
+export const REPORT_TO_VIEW_SQL = `
+  SELECT r.* FROM broker_portfolio_reports r
+  WHERE r.broker_account_id = ? AND r.member_id = ?
+  ORDER BY ${HAS_FIGURES} DESC, r.downloaded_at DESC, r.id DESC
+  LIMIT 1`;

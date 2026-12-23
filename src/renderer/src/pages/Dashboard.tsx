@@ -40,6 +40,7 @@ import {
 import { isSameLocalDay, parseTimestamp } from '../fx/time';
 import { changeChipText } from '../fx/change';
 import { useMinuteTick } from '../fx/ticker';
+import { dropFinishedTurns } from '../fx/turns';
 
 // â"€â"€ Types â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
@@ -97,7 +98,7 @@ interface Member {
 }
 /** Summary of a finished bulk refresh, shown as "6 of 7 updated" in its toast. */
 interface ToastDone { fetched: number; total: number; tone: 'ok' | 'partial' | 'failed'; }
-interface Toast { id: number; kind: 'success' | 'error' | 'info'; text: string; done?: ToastDone; /** "… needs you": goes when that login ends. */ turn?: boolean; }
+interface Toast { id: number; kind: 'success' | 'error' | 'info'; text: string; done?: ToastDone; /** "… needs you": see fx/turns.ts. */ turnFor?: string | null; }
 interface GmailStatus {
   state: 'connected' | 'not_connected' | 'needs_reauth' | 'missing_credentials' | 'error';
   configured: boolean;
@@ -1134,6 +1135,8 @@ export default function Dashboard() {
   // until all are in: no roll or green flash for that (it is not money arriving).
   const [grandSettled,  setGrandSettled]  = useState(false);
   const [busy,          setBusy]          = useState<string | null>(null);
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
   const [bulkBusy,      setBulkBusy]      = useState<string | null>(null);
   const [toasts,        setToasts]        = useState<Toast[]>([]);
   const [modal,         setModal]         = useState<Modal>({ type: 'none' });
@@ -1207,9 +1210,9 @@ export default function Dashboard() {
   // â"€â"€ Data loading â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€â"€
 
   // `durationMs` (default 4 s) keeps a toast up longer, e.g. "SBI needs you in the browser".
-  const showToast = useCallback((kind: Toast['kind'], text: string, extra?: { done?: ToastDone; durationMs?: number; turn?: boolean }) => {
+  const showToast = useCallback((kind: Toast['kind'], text: string, extra?: { done?: ToastDone; durationMs?: number; turnFor?: string | null }) => {
     const id = Date.now() + Math.random();
-    setToasts(t => [...t, { id, kind, text, done: extra?.done, turn: extra?.turn }]);
+    setToasts(t => [...t, { id, kind, text, done: extra?.done, turnFor: extra?.turnFor }]);
     setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), extra?.durationMs ?? 4000);
   }, []);
 
@@ -1507,16 +1510,13 @@ export default function Dashboard() {
   useEffect(() => {
     const off = window.api.events.onUserTurn(e => {
       playSound('your-turn');
-      showToast('info', `${e.label} needs you in the browser — ${e.title}`, { durationMs: USER_TURN_TOAST_MS, turn: true });
+      showToast('info', `${e.label} needs you in the browser — ${e.title}`, { durationMs: USER_TURN_TOAST_MS, turnFor: busyRef.current });
     });
     return () => { if (typeof off === 'function') off(); };
   }, [showToast]);
 
   // The step is over once its login has ended: don't go on saying "needs you".
-  // (Alerts raised as a login hands over to the user come after this.)
-  useEffect(() => {
-    if (busy === null) setToasts(t => (t.some(x => x.turn) ? t.filter(x => !x.turn) : t));
-  }, [busy]);
+  useEffect(() => { setToasts(t => dropFinishedTurns(t, busy)); }, [busy]);
 
   // Sound packs: a soft click when a main action button is pressed. One
   // listener for the whole page; playSound stays silent while sounds are Off.
@@ -3336,8 +3336,11 @@ export default function Dashboard() {
           showToast('error', `Restored on this PC, but not yet sent to the other PCs — it will retry automatically. ${result.publishError || ''}`.trim());
         }
         setModal({ type: 'none' });
-        // Reload everything from the restored DB
+        // Reload everything from the restored DB, its balance history too: the
+        // replaced vault's readings would show a false change since yesterday.
         dropMembers();
+        setObservations([]);
+        void loadHistory();
         await loadFamilies();
         await loadBackupStatus();
       } else {

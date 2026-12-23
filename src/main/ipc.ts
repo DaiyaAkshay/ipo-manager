@@ -3,7 +3,7 @@ import { dialog, app, BrowserWindow, shell } from 'electron';
 import { copyFileSync, existsSync, statSync, rmSync, readdirSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { dbExists, openDb, getDb, rekeyDb, closeDb, getDataDir } from './db/connection';
-import { BROKER_ROWS_SQL } from './db/portfolioSql';
+import { BROKER_ROWS_SQL, REPORT_TO_VIEW_SQL } from './db/portfolioSql';
 import { vaultInitialized, deriveMasterKey, passwordStrengthIssues } from './crypto/master';
 import { encryptField, decryptField, lastN, clearKeyCache as clearFieldKeyCache } from './crypto/field';
 import { beginAutomation, endAutomation, activeAutomations } from './activity';
@@ -17,6 +17,7 @@ import {
   clearGmailCredentialsConfig,
 } from './email/gmail';
 import { MANUAL_OTP_ERROR } from './automation/manualStep';
+import { assertWindowOpen, automationErrorMessage } from './automation/windowClosed';
 import { getBrokerReportDir, sanitizeFileName } from './reports/storage';
 import {
   applyMemberDocumentDrafts,
@@ -1340,6 +1341,7 @@ async function runLoginInner(
     const { context, page } = await launchSession({ profileKey: `${kind}-${code}-${memberId}` });
     contextToClose = context;
     await adapter.login(page, { username, password, customerId: customerId ?? undefined, totpSecret: totpSecret ?? undefined }, fetchOtp);
+    assertWindowOpen(context, adapter.displayName);
 
     // ── Fetch balance after login ───────────────────────────────────────────
     let balance: string | null = null;
@@ -1415,8 +1417,9 @@ async function runLoginInner(
     auditInsert.run(memberId, `LOGIN_${kind}`, code, 'SUCCESS', auditDetails);
     return { ok: true, balance, balanceFetchedAt };
   } catch (e: any) {
-    auditInsert.run(memberId, `LOGIN_${kind}`, code, 'FAILED', e.message);
-    return { ok: false, error: e.message };
+    const message = automationErrorMessage(e, adapter.displayName);
+    auditInsert.run(memberId, `LOGIN_${kind}`, code, 'FAILED', message);
+    return { ok: false, error: message };
   } finally {
     // Honour an explicit close request even when no balance was fetched (a
     // "verify credentials, then close" call used to leave the window open).
@@ -1593,8 +1596,9 @@ async function downloadBrokerPortfolioReportInner(memberId: number, brokerId: nu
       passwordProtected: stillLocked,
     };
   } catch (e: any) {
-    auditInsert.run(memberId, 'DOWNLOAD_BROKER_PORTFOLIO', code, 'FAILED', e.message);
-    return { ok: false, error: e.message || String(e) };
+    const message = automationErrorMessage(e, adapter.displayName);
+    auditInsert.run(memberId, 'DOWNLOAD_BROKER_PORTFOLIO', code, 'FAILED', message);
+    return { ok: false, error: message };
   }
 }
 
@@ -1605,13 +1609,7 @@ async function getLatestBrokerPortfolioReport(memberId: number, brokerId: number
   `).get(brokerId, memberId) as any;
   if (!account) return { ok: false, error: 'Broker account not found' };
 
-  const report = db.prepare(`
-    SELECT *
-    FROM broker_portfolio_reports
-    WHERE broker_account_id = ? AND member_id = ?
-    ORDER BY downloaded_at DESC, id DESC
-    LIMIT 1
-  `).get(brokerId, memberId) as any;
+  const report = db.prepare(REPORT_TO_VIEW_SQL).get(brokerId, memberId) as any;
   if (!report) return { ok: false, error: 'No downloaded portfolio report found yet' };
 
   const summaries = db.prepare(`

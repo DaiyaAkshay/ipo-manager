@@ -1,5 +1,15 @@
 # Changelog
 
+## Next version (not released yet)
+
+Fixed:
+
+- Zerodha: a portfolio file whose layout the app does not recognise no longer sets the portfolio to 0. If the sheet states its own total, that is used; if not, the row keeps its previous figure and time, and a message says so.
+- **View** opens the report behind the figure on the row, not a newer file the app could not read. **Folder** still opens the newest file.
+- Closing a bank or broker window in the middle of a login or download now says exactly that, instead of "logged in" or a technical error.
+- After restoring a backup, the trend lines and "since yesterday" no longer compare with the vault that was replaced.
+- The "X needs you" message goes away when that bank's login ends during a bulk refresh too, and stays while the login is yours to finish (Fyers, Upstox, Suresh Rathi).
+
 ## 0.3.27 — livelier dashboard
 
 New, all under **⚙ Settings & data → Appearance & sound…**:

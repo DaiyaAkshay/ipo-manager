@@ -9,7 +9,7 @@ import {
   type HistoryAuditRow,
   type HistoryReportRow,
 } from '../../src/main/history/observations';
-import { BROKER_ROWS_SQL } from '../../src/main/db/portfolioSql';
+import { BROKER_ROWS_SQL, REPORT_TO_VIEW_SQL } from '../../src/main/db/portfolioSql';
 import { SCHEMA_SQL } from '../../src/main/db/schema';
 
 // Synthetic data only. "Now" is fixed: a 30-day window opens 2026-11-17 12:00 UTC.
@@ -336,6 +336,11 @@ describeIfDb('readBalanceObservations (SQLite)', () => {
       expect(row.portfolio_value).toBeCloseTo(0.3, 10);
       expect(row.portfolio_fetched_at).toBe('2026-12-09 06:00:00'); // not the unread report's time
       expect(last).toMatchObject({ portfolioValue: row.portfolio_value, at: '2026-12-09T06:00:00.000Z' });
+      // "View" opens the report behind that figure, not the newer unread file.
+      expect(db.prepare(REPORT_TO_VIEW_SQL).get(20, 1)).toMatchObject({ id: 3, downloaded_at: '2026-12-09 06:00:00' });
+      // Dhan never had a readable one: the newest file, so View can still say so.
+      expect(db.prepare(REPORT_TO_VIEW_SQL).get(21, 2)).toMatchObject({ id: 4 });
+      expect(db.prepare(REPORT_TO_VIEW_SQL).get(20, 2)).toBeUndefined(); // another member's account
     } finally {
       db.close();
     }

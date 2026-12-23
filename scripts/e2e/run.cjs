@@ -120,6 +120,22 @@ async function main() {
     assert.deepEqual(last, { action: 'LOGIN_BANK', target: 'ICICI', status: 'SUCCESS', details: 'balance:₹1,23,456.78' });
     ok('OTP typed: balance, totals and audit log updated, alert gone');
 
+    // Closing the bank window half-way must not read as "logged in".
+    await win.click('.bank-name-button:has(.thumb-icici)');
+    await until('the OTP screen again', () => app.evaluate(async () => {
+      const page = globalThis.__probe.contexts.at(-1).pages().at(-1);
+      return !!page && page.locator('#otp').isVisible().catch(() => false);
+    }), 60_000);
+    await app.evaluate(() => globalThis.__probe.contexts.at(-1).close());
+    const closed = 'The ICICI Bank window was closed before the app had finished.';
+    await win.waitForSelector(`.toast:has-text("ICICI: ${closed}")`);
+    assert.deepEqual(
+      await app.evaluate(() => globalThis.__probe.db.prepare('SELECT status, details FROM audit_log ORDER BY id DESC LIMIT 1').get()),
+      { status: 'FAILED', details: closed },
+    );
+    assert.match(await row(), /1,23,457/);
+    ok('bank window closed half-way: said so, balance kept');
+
     // A main-process setting, and a theme that survives a restart of the page.
     await win.evaluate(() => window.api.uiPrefs.set({ desktopAlerts: false }));
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, 'data', 'ui-prefs.json'), 'utf8')), { desktopAlerts: false });

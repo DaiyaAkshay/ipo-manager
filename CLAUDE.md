@@ -51,6 +51,7 @@ src/renderer/    — React UI, no Node access
 | `importer/excel.ts` | SheetJS importer for `Demat_Sheet.xlsx` |
 | `history/observations.ts` | Balance history for the trend lines and "since yesterday", rebuilt from `audit_log` + broker reports (no table of its own: see DECISIONS 2026-12-23). `buildObservations` is pure |
 | `db/portfolioSql.ts` | The one SQL definition of a broker's portfolio figure (newest report that has figures), shared by the dashboard rows and the history |
+| `automation/windowClosed.ts` | Plain-words error when the user closes a bank window mid-login; used once in `ipc.ts` for every adapter |
 | `userTurnAlerts.ts` + `automation/manualStep.ts` | "Your turn" alerts: adapters call `notifyUserTurn` when a bank page needs the user, then must keep waiting on the page. `uiPrefs.ts` holds the on/off switch |
 | `market/intel.ts` + `market/service.ts` | Market Watch (mainboard only): NSE IPO/subscription, GMP (ipowatch, optional), bonus/rights ex-dates, board-meeting proposals, shareholder-quota watchlist (`data/market.json`). Keep `intel.ts` pure — tested in `tests/market` |
 
